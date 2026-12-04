@@ -15,7 +15,8 @@ read-only で集計して表示する。
   バケットから本モジュールで導出する単一算出源とし、``db.fetch_prevented_findings``
   （実例専用・LIMIT あり）の行数は件数集計に使わない。
 - ``data_available`` は section（prevented_detection / agent_cost）別に持つ。
-  データが無いときは「収集中」表示で exit 0 とする。
+  データが無いときは exit 0 とする（``--since`` 無しは「収集中」、``--since`` 有りは
+  その日付以降の記録が無い旨を表示する）。
 - 入力検証（``--since`` 書式 / ``--examples`` の正の整数）は DB アクセス前に
   stderr + exit 1 とする。
 - DB の例外（``read_agent_cost_summary`` はテーブル不在以外を握らず伝える）は
@@ -31,7 +32,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from c3 import db as c3_db
-from c3._terminal import sanitize_terminal_text
+from c3._terminal import sanitize_terminal_line
+
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     parser = subparsers.add_parser(
@@ -114,13 +116,13 @@ def _sanitize_tree(value: Any) -> Any:
     """DB 由来の文字列を再帰的にサニタイズする（dict/list を辿り str 値のみ変換）。
 
     JSON 構造（キー名・ネスト・非文字列値の型）は維持し、str 値だけ
-    ``sanitize_terminal_text`` を通す。item2（``--json`` 経路）と item6
+    ``sanitize_terminal_line`` を通す。item2（``--json`` 経路）と item6
     （人間向け出力の全 DB 由来フィールド）を単一算出源に集約し、「DB から
     読んだ文字列は snapshot 構築時に必ずサニタイズを通す」不変条件を満たす
     （SR-INJ-003・モジュール全体掃除）。数値・真偽値・None は素通しする。
     """
     if isinstance(value, str):
-        return sanitize_terminal_text(value)
+        return sanitize_terminal_line(value)
     if isinstance(value, dict):
         return {k: _sanitize_tree(v) for k, v in value.items()}
     if isinstance(value, list):
@@ -199,10 +201,13 @@ def _render_human(snapshot: dict[str, Any]) -> None:
     pd = snapshot["prevented_detection"]
     print("[1] 事前検出実績（出荷前に捕捉したレビュー指摘）")
     if not pd["data_available"]:
-        print(
-            "    収集中（forward-only）。判断記録が蓄積され次第、"
-            "事前検出実績が表示されます。"
-        )
+        if snapshot["since"]:
+            print(f"    {snapshot['since']} 以降の判断記録はありません。")
+        else:
+            print(
+                "    収集中（forward-only）。判断記録が蓄積され次第、"
+                "事前検出実績が表示されます。"
+            )
     else:
         headline = pd["headline"]
         print(
@@ -237,7 +242,10 @@ def _render_human(snapshot: dict[str, Any]) -> None:
     ac = snapshot["agent_cost"]
     print("Agent 別コスト")
     if not ac["data_available"]:
-        print("    収集中。コスト記録が蓄積され次第、Agent 別コストが表示されます。")
+        if snapshot["since"]:
+            print(f"    {snapshot['since']} 以降のコスト記録はありません。")
+        else:
+            print("    収集中。コスト記録が蓄積され次第、Agent 別コストが表示されます。")
     else:
         for row in ac["rows"]:
             print(

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Sequence
 if TYPE_CHECKING:
     from c3.embedding import Embedder
 
-from c3._terminal import sanitize_terminal_text, supports_color
+from c3._terminal import sanitize_terminal_line, sanitize_terminal_text, supports_color
 from c3.paths import claude_root_for
 from c3.recall_index import (
     ChunkRecord,
@@ -550,13 +550,15 @@ def _print_search_human(query: str, hits: Sequence[dict]) -> None:
         return
     print(f"Top {len(hits)} match(es) for {query!r}:\n")
     for i, hit in enumerate(hits, start=1):
-        header = (
-            f"[{i}] score={hit['score']:.3f}  {hit['source_type']}  {hit['path']}"
-        )
+        # path / source_type / chunk_label は索引由来の 1 行の欄。除去集合が広い
+        # 1 行向けの無害化を通す（snippet は複数行なので JSON 経路で無害化済み）。
+        source_type = sanitize_terminal_line(str(hit["source_type"]))
+        path = sanitize_terminal_line(str(hit["path"]))
+        header = f"[{i}] score={hit['score']:.3f}  {source_type}  {path}"
         if color:
             header = f"{_ANSI_BOLD}{header}{_ANSI_RESET}"
         print(header)
-        label = hit["chunk_label"]
+        label = sanitize_terminal_line(hit["chunk_label"] or "")
         if label:
             label_line = f"    {label}"
             print(f"{_ANSI_DIM}{label_line}{_ANSI_RESET}" if color else label_line)

@@ -399,13 +399,15 @@ def aggregate_decisions(rows: list[dict]) -> dict:
 #
 # 共通規約: db_path=None は locate_c3_db() で解決する。DB 不在・テーブル不在・
 # その他エラー時は空値（[] または 0 埋め dict）を返し例外を投げない
-# （既存 read ヘルパーの流儀を踏襲）。
+# （既存 read ヘルパーの流儀を踏襲）。ただし ``read_agent_cost_summary`` は例外で
+# no such table 以外を握らず呼び出し元へ伝える（docstring 参照）。
 #
 # since: str | None は "YYYY-MM-DD" 文字列で、比較対象列（decided_at /
 # recorded_at。いずれも UTC ISO8601 秒精度で格納・DC-AS-001）に対する
 # ">= since" の文字列（辞書順）比較で適用する。列名は表ごとに異なる点に注意:
 # review_decisions は decided_at、agent_cost_runs は recorded_at。
 # ---------------------------------------------------------------------------
+
 
 def read_review_decision_matrix(
     db_path: Path | None = None,

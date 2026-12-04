@@ -3,7 +3,8 @@
 Used by cli_doctor.py, cli_ask.py, question.py, and future
 cli_*.py to keep terminal-facing logic in one place:
 
-- ``supports_color`` / ``strip_ansi`` / ``sanitize_terminal_text``: ANSI
+- ``supports_color`` / ``strip_ansi`` / ``sanitize_terminal_line`` /
+  ``sanitize_terminal_text``: ANSI
   color support detection, escape-sequence stripping, and sanitization of
   untrusted text before printing.
 - ``stdin_is_interactive_console``: console-attachment detection for stdin
@@ -23,14 +24,31 @@ import sys
 # and would skew column-width calculations if they appeared in cell text.
 _CSI_M_RE = re.compile(r"\033\[[0-9;]*m")
 
-# Control characters disallowed when printing untrusted text to the terminal.
-# Allow newline (\n), tab (\t), carriage return (\r) but strip any other
-# C0 control or escape character (\x1b) so that ANSI/title-injection cannot
-# happen via DB-stored values such as ``current_step`` / ``error_message``.
-# Also strip the Unicode line/paragraph separators U+2028 / U+2029 so they
-# match the init-session SR L-2 sanitization spec (removes U+2028 / U+2029).
-# NEL (U+0085) is intentionally NOT included per that spec.
-_DISALLOWED_CONTROL_RE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f" + chr(0x2028) + chr(0x2029) + "]")
+# 端末へ出す前に除去する文字の集合（1 か所の定義）。
+# 正本は ``.claude/hooks/_hook_utils.py`` の ``_TERMINAL_SANITIZE_RE``。src/c3 は
+# 配布物の hooks へ import で依存しないため、ここへ複製している。同一性は
+# tests/test_terminal_sanitize.py が U+0000-U+FFFF 全域で正本と突き合わせて守る。
+#   - C0 + DEL + C1（ESC・CSI 0x9b・NEL U+0085 を含む）
+#   - U+200B-U+200F ゼロ幅・LRM / RLM、U+2028 / U+2029 行区切り、
+#     U+202A-U+202E 双方向埋め込み・上書き、U+2066-U+2069 双方向 isolate、U+FEFF BOM
+# 非 ASCII のコードポイントは chr() で連結して書く。
+_C0_BODY = "\x00-\x1f"
+_C0_WITHOUT_WS_BODY = "\x00-\x08\x0b\x0c\x0e-\x1f"  # LF(0a)・タブ(09)・CR(0d) を除く
+_REST_BODY = (
+    "\x7f-\x9f"
+    + chr(0x200B) + "-" + chr(0x200F)
+    + chr(0x2028) + chr(0x2029)
+    + chr(0x202A) + "-" + chr(0x202E)
+    + chr(0x2066) + "-" + chr(0x2069)
+    + chr(0xFEFF)
+)
+
+# 1 行の欄向け: 集合をそのまま除去する（LF・タブ・CR も除く）。
+_LINE_DISALLOWED_RE = re.compile("[" + _C0_BODY + _REST_BODY + "]")
+
+# 複数行向け: 同じ集合から LF・タブ・CR だけを残す。
+# tests が参照する非公開名のため、この名前を維持する。
+_DISALLOWED_CONTROL_RE = re.compile("[" + _C0_WITHOUT_WS_BODY + _REST_BODY + "]")
 
 
 def supports_color() -> bool:
@@ -57,14 +75,24 @@ def strip_ansi(s: str) -> str:
     return _CSI_M_RE.sub("", s)
 
 
-def sanitize_terminal_text(s: str) -> str:
-    """Strip control / escape characters from untrusted text before printing.
+def sanitize_terminal_line(s: str) -> str:
+    """1 行の欄に出す外部由来の文字列から、制御・表示偽装文字をすべて除去する。
 
-    Used for DB-sourced strings (``current_step`` / ``error_message``) so
-    they cannot inject ANSI escape sequences (title, cursor, screen clear)
-    into the terminal. Newlines / tabs / carriage returns are preserved.
-    The Unicode line/paragraph separators U+2028 / U+2029 are also stripped
-    (init-session SR L-2 sanitization spec); NEL (U+0085) is out of scope.
+    除去集合は正本 ``_TERMINAL_SANITIZE_RE``（C0 + DEL + C1 + ゼロ幅 + 行区切り +
+    双方向制御 + BOM）と同じ。LF・CR・タブも除くため、偽の行・偽の表の行を作れない。
+    複数行の本文には ``sanitize_terminal_text`` を使う。
+    """
+    if not s:
+        return s
+    return _LINE_DISALLOWED_RE.sub("", s)
+
+
+def sanitize_terminal_text(s: str) -> str:
+    """複数行の外部由来テキストから、制御・表示偽装文字を除去する。
+
+    除去集合は ``sanitize_terminal_line`` と同じ集合から LF・タブ・CR を除いたもの。
+    ESC・CSI・NEL・U+2028 / U+2029・ゼロ幅・双方向制御・BOM を除き、
+    改行・タブ・CR だけを保つ。
     """
     if not s:
         return s
