@@ -1,12 +1,14 @@
 """Shared terminal helpers for c3 CLI subcommands.
 
-Used by cli_doctor.py, cli_ask.py, question.py, and future
-cli_*.py to keep terminal-facing logic in one place:
+Used by the c3 CLIs (cli_*.py, question.py, mcp_server.py, adapters.py) to keep
+terminal-facing logic in one place:
 
 - ``supports_color`` / ``strip_ansi`` / ``sanitize_terminal_line`` /
-  ``sanitize_terminal_text``: ANSI
+  ``sanitize_terminal_text`` / ``sanitize_terminal_field``: ANSI
   color support detection, escape-sequence stripping, and sanitization of
   untrusted text before printing.
+- ``dumps_terminal_json``: serializes JSON bound for the terminal. Call this
+  instead of calling ``json.dumps`` directly for terminal output.
 - ``stdin_is_interactive_console``: console-attachment detection for stdin
   (whether an interactive console is really attached, as opposed to a NUL /
   pipe / file redirection).
@@ -83,7 +85,8 @@ def sanitize_terminal_line(s: str) -> str:
 
     除去集合は正本 ``_TERMINAL_SANITIZE_RE``（C0 + DEL + C1 + ゼロ幅 + 行区切り +
     双方向制御 + BOM）と同じ。LF・CR・タブも除くため、偽の行・偽の表の行を作れない。
-    複数行の本文には ``sanitize_terminal_text`` を使う。
+    複数行の本文には ``sanitize_terminal_text`` を使う。値が ``str`` 以外のときは
+    ``sanitize_terminal_field`` を使う（``str`` ならこの関数）。
     """
     if not s:
         return s
@@ -116,7 +119,8 @@ def sanitize_terminal_field(value: object) -> str:
     """1 行の欄に出す値（文字列以外も可）を ``str()`` にして 1 行向けに無害化する。
 
     ``sanitize_terminal_line(str(value))`` と同じ結果を返す（None は "None" のまま）。
-    各 CLI が値を 1 行の欄へ出すときの唯一の入口。
+    使い分け: 値が既に ``str`` なら ``sanitize_terminal_line``、``str`` 以外
+    （int・Path・例外・None 等）を 1 行の欄に出すときはこちらを使う。
     """
     return sanitize_terminal_line(str(value))
 
