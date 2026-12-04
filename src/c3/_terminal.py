@@ -33,7 +33,6 @@ _CSI_M_RE = re.compile(r"\033\[[0-9;]*m")
 #     U+202A-U+202E 双方向埋め込み・上書き、U+2066-U+2069 双方向 isolate、U+FEFF BOM
 # 非 ASCII のコードポイントは chr() で連結して書く。
 _C0_BODY = "\x00-\x1f"
-_C0_WITHOUT_WS_BODY = "\x00-\x08\x0b\x0c\x0e-\x1f"  # LF(0a)・タブ(09)・CR(0d) を除く
 _REST_BODY = (
     "\x7f-\x9f"
     + chr(0x200B) + "-" + chr(0x200F)
@@ -46,9 +45,12 @@ _REST_BODY = (
 # 1 行の欄向け: 集合をそのまま除去する（LF・タブ・CR も除く）。
 _LINE_DISALLOWED_RE = re.compile("[" + _C0_BODY + _REST_BODY + "]")
 
-# 複数行向け: 同じ集合から LF・タブ・CR だけを残す。
+# 複数行向け: 同じ集合から LF・タブだけを残す（CR は行頭へ戻って上書きできるため除く）。
+# 残す文字を引く形にして、C0 の範囲を 1 か所の定義に保つ。
 # tests が参照する非公開名のため、この名前を維持する。
-_DISALLOWED_CONTROL_RE = re.compile("[" + _C0_WITHOUT_WS_BODY + _REST_BODY + "]")
+_DISALLOWED_CONTROL_RE = re.compile(
+    "(?![\n\t])[" + _C0_BODY + _REST_BODY + "]"
+)
 
 
 def supports_color() -> bool:
@@ -90,9 +92,9 @@ def sanitize_terminal_line(s: str) -> str:
 def sanitize_terminal_text(s: str) -> str:
     """複数行の外部由来テキストから、制御・表示偽装文字を除去する。
 
-    除去集合は ``sanitize_terminal_line`` と同じ集合から LF・タブ・CR を除いたもの。
-    ESC・CSI・NEL・U+2028 / U+2029・ゼロ幅・双方向制御・BOM を除き、
-    改行・タブ・CR だけを保つ。
+    除去集合は ``sanitize_terminal_line`` と同じ集合から LF・タブだけを残したもの。
+    ESC・CSI・NEL・U+2028 / U+2029・ゼロ幅・双方向制御・BOM に加え CR も除き
+    （行頭へ戻って既出の行を上書きできるため）、改行（LF）とタブだけを保つ。
     """
     if not s:
         return s

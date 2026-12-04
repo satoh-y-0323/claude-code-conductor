@@ -532,9 +532,10 @@ def _filter_hits(
                 "chunk_id": chunk_id,
                 "score": round(score, 4),
                 "distance": round(distance, 4),
-                "source_type": record.source_type,
-                "path": record.path,
-                "chunk_label": record.chunk_id,
+                # 1 行の欄は 1 行向けの無害化を通す。JSON と人間向けの両方がこの値を使う。
+                "source_type": sanitize_terminal_line(str(record.source_type)),
+                "path": sanitize_terminal_line(str(record.path)),
+                "chunk_label": sanitize_terminal_line(str(record.chunk_id or "")),
                 "snippet": sanitize_terminal_text(record.snippet),
             }
         )
@@ -550,15 +551,14 @@ def _print_search_human(query: str, hits: Sequence[dict]) -> None:
         return
     print(f"Top {len(hits)} match(es) for {query!r}:\n")
     for i, hit in enumerate(hits, start=1):
-        # path / source_type / chunk_label は索引由来の 1 行の欄。除去集合が広い
-        # 1 行向けの無害化を通す（snippet は複数行なので JSON 経路で無害化済み）。
-        source_type = sanitize_terminal_line(str(hit["source_type"]))
-        path = sanitize_terminal_line(str(hit["path"]))
+        # hit の各欄は _filter_hits で無害化済み（JSON と共通）。
+        source_type = hit["source_type"]
+        path = hit["path"]
         header = f"[{i}] score={hit['score']:.3f}  {source_type}  {path}"
         if color:
             header = f"{_ANSI_BOLD}{header}{_ANSI_RESET}"
         print(header)
-        label = sanitize_terminal_line(hit["chunk_label"] or "")
+        label = hit["chunk_label"] or ""
         if label:
             label_line = f"    {label}"
             print(f"{_ANSI_DIM}{label_line}{_ANSI_RESET}" if color else label_line)
@@ -593,8 +593,9 @@ def _print_stats_human(stats: dict) -> None:
         )
         print(f"  {source:13s}: {count:5d} chunks ({pct})")
     size_mb = stats["index_size_bytes"] / (1024 * 1024) if stats["index_size_bytes"] else 0.0
-    print(f"Index file: {stats['index_path']} ({size_mb:.2f} MB)")
-    print(f"Last rebuild: {stats.get('rebuilt_at') or '-'}")
-    print(
-        f"Embedding model: {stats.get('model')} ({stats.get('dim')}d)"
-    )
+    index_path = sanitize_terminal_line(str(stats["index_path"]))
+    rebuilt_at = sanitize_terminal_line(str(stats.get("rebuilt_at") or "-"))
+    model = sanitize_terminal_line(str(stats.get("model")))
+    print(f"Index file: {index_path} ({size_mb:.2f} MB)")
+    print(f"Last rebuild: {rebuilt_at}")
+    print(f"Embedding model: {model} ({stats.get('dim')}d)")

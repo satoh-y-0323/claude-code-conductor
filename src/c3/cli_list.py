@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 
+from c3._terminal import sanitize_terminal_line
 from c3.paths import claude_root_for
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
@@ -49,10 +50,12 @@ def handle(args: argparse.Namespace) -> int:
         print(f"(no {args.kind} found)")
         return 0
 
-    width = max(len(p.stem) for p in files)
+    # ファイル名の stem・summary は外部由来の 1 行の欄。無害化してから幅を揃える。
+    stems = {p: sanitize_terminal_line(p.stem) for p in files}
+    width = max(len(s) for s in stems.values())
     for path in files:
-        summary = _summary(path)
-        print(f"  {path.stem.ljust(width)}  {summary}")
+        summary = sanitize_terminal_line(_summary(path))
+        print(f"  {stems[path].ljust(width)}  {summary}")
     return 0
 
 

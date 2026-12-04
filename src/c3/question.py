@@ -17,7 +17,11 @@ from typing import Any
 # (CR-R-003)。ここでの import は question.py 内部の呼び出し元 (answer_questions /
 # _raw_keyboard_supported) が使うと同時に、``question.stdin_is_interactive_console``
 # という従来の参照名を後方互換で維持する re-export を兼ねる。
-from c3._terminal import stdin_is_interactive_console
+from c3._terminal import (
+    sanitize_terminal_line,
+    sanitize_terminal_text,
+    stdin_is_interactive_console,
+)
 
 
 @dataclass(frozen=True)
@@ -357,19 +361,25 @@ def _select_interactively(question: Question) -> tuple[int, ...]:
             return ()
 
 
+def _option_line_text(option: Option) -> str:
+    """選択肢 1 行ぶんの表示文字列。label・description は 1 行の欄として無害化する。"""
+    description = sanitize_terminal_line(option.description)
+    detail = f" - {description}" if description else ""
+    return f"{sanitize_terminal_line(option.label)}{detail}"
+
+
 def _select_with_line_input(question: Question) -> tuple[int, ...]:
-    print(question.question, file=sys.stderr)
+    print(sanitize_terminal_text(question.question), file=sys.stderr)
     for index, option in enumerate(question.options, start=1):
-        detail = f" - {option.description}" if option.description else ""
-        print(f"  {index}. {option.label}{detail}", file=sys.stderr)
+        print(f"  {index}. {_option_line_text(option)}", file=sys.stderr)
     suffix = "comma-separated numbers" if question.multi_select else "number"
     return _select_from_response(question, input(f"Select {suffix}: "))
 
 
 def _render_question(question: Question, cursor: int, selected: set[int]) -> None:
     _clear_screen()
-    print(f"{question.header}\n")
-    print(question.question)
+    print(f"{sanitize_terminal_line(question.header)}\n")
+    print(sanitize_terminal_text(question.question))
     hint = "Space: toggle, Enter: decide" if question.multi_select else "Enter: decide"
     print(f"{hint}\n")
     for index, option in enumerate(question.options):
@@ -377,8 +387,7 @@ def _render_question(question: Question, cursor: int, selected: set[int]) -> Non
         check = "[x]" if index in selected else "[ ]"
         if not question.multi_select:
             check = "(*) " if index == cursor else "( ) "
-        detail = f" - {option.description}" if option.description else ""
-        print(f"{marker} {check} {index + 1}. {option.label}{detail}")
+        print(f"{marker} {check} {index + 1}. {_option_line_text(option)}")
 
 
 def _clear_screen() -> None:

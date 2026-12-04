@@ -63,7 +63,7 @@ _H2_RE = re.compile(r"^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$")
 # SemVer 簡易バリデーション: X.Y.Z 純粋形式のみ（pre-release / build metadata は拒否）
 # cli_update._compare_versions の SemVer 解釈と一貫させる（M-05）
 # 末尾 `$` を含めない代わりに使用側で .fullmatch() を呼ぶことで意図を明確化（R2-L-01）
-_SEMVER_RE = re.compile(r"\d+\.\d+\.\d+")
+_SEMVER_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 # 破壊的変更サブセクションの開始行: `### 破壊的変更` で始まる
 _BREAKING_RE = re.compile(r"^### 破壊的変更")

@@ -17,7 +17,7 @@ _ANSI_ESCAPE_RE = re.compile(r'\x1b\[[\x20-\x3f]*[\x40-\x7e]')
 
 import c3
 from c3._excludes import is_init_only, should_skip
-from c3._terminal import sanitize_terminal_text, supports_color
+from c3._terminal import sanitize_terminal_line, supports_color
 from c3.adapters import print_adapter_actions, scaffold_adapters
 from c3.paths import templates_dir
 from c3.platforms import PLATFORM_CHOICES, expand_platforms
@@ -38,6 +38,9 @@ class BreakingChange:
 # ---------------------------------------------------------------------------
 # Version comparison utilities
 # ---------------------------------------------------------------------------
+
+_ASCII_DIGITS_RE = re.compile(r"[0-9]+")
+
 
 def _semver_tuple(v: str) -> tuple[int, int, int]:
     """`_compare_versions` でバリデーション済みの version 文字列を (major, minor, patch) に変換する。
@@ -70,10 +73,10 @@ def _compare_versions(a: str, b: str) -> int:
         parts = s.split(".")
         if len(parts) != 3:
             raise ValueError(f"not a 3-part SemVer: {v!r}")
-        try:
-            return (int(parts[0]), int(parts[1]), int(parts[2]))
-        except ValueError:
+        # int() は空白・全角数字を許容するため、ASCII の数字だけの完全一致で検証する
+        if not all(_ASCII_DIGITS_RE.fullmatch(p) for p in parts):
             raise ValueError(f"non-integer version component: {v!r}")
+        return (int(parts[0]), int(parts[1]), int(parts[2]))
 
     ta = _parse(a)
     tb = _parse(b)
@@ -196,8 +199,8 @@ def _load_breaking_changes(
             continue
 
         # 制御文字サニタイズ（strip 後にサニタイズ: L-02）
-        en = sanitize_terminal_text(en_raw.strip())
-        ja = sanitize_terminal_text(ja_raw.strip())
+        en = sanitize_terminal_line(en_raw.strip())
+        ja = sanitize_terminal_line(ja_raw.strip())
 
         seen.add(version_norm)
         entries.append(BreakingChange(version=version_norm, en=en, ja=ja))
@@ -287,10 +290,10 @@ def _print_breaking_changes(
         - parse_warnings は常に stderr に出力する（M-03: CLI 慣習: 警告は stderr へ集約）。
     """
     # F-03: バージョン表示文字列を予防的にサニタイズする（ESC シーケンス等の注入防止）
-    prev_disp = sanitize_terminal_text(
+    prev_disp = sanitize_terminal_line(
         f"v{prev}" if prev and not prev.startswith("v") else (prev or "(none)")
     )
-    curr_disp = sanitize_terminal_text(
+    curr_disp = sanitize_terminal_line(
         f"v{curr}" if not curr.startswith("v") else curr
     )
 
@@ -841,7 +844,7 @@ def _apply_deletions(
     )
     print(header)
     for rel, _ in candidates:
-        print(f"  - {rel}")
+        print(f"  - {sanitize_terminal_line(rel)}")
 
     # プロンプト（assume_yes でなければ）
     if not assume_yes:
@@ -869,7 +872,7 @@ def _format_deletion_details(result: dict[str, Any]) -> list[str]:
 
     dry-run・通常実行の別を引数に取らない。状態による出し分けを持たないことが
     この関数の契約であり、呼び出し側は結果を無条件に連結する。
-    各要素の本文は sanitize_terminal_text を通す（ADR-8）。
+    各要素の本文は sanitize_terminal_line を通す（ADR-8）。
     """
     lines: list[str] = []
 
@@ -880,15 +883,15 @@ def _format_deletion_details(result: dict[str, Any]) -> list[str]:
     if absent:
         lines.append(f"deletions: {len(absent)} already absent:")
         for rel in absent:
-            lines.append(f"  - {sanitize_terminal_text(rel)}")
+            lines.append(f"  - {sanitize_terminal_line(rel)}")
     if errors:
         lines.append(_color(f"deletions: {len(errors)} error(s):", "\033[31m"))
         for e in errors:
-            lines.append(f"  - {sanitize_terminal_text(e)}")
+            lines.append(f"  - {sanitize_terminal_line(e)}")
     if warnings:
         lines.append(_color(f"deletions: {len(warnings)} warning(s):", "\033[33m"))
         for w in warnings:
-            lines.append(f"  - {sanitize_terminal_text(w)}")
+            lines.append(f"  - {sanitize_terminal_line(w)}")
 
     return lines
 
@@ -962,7 +965,7 @@ def _format_deletion_report(result: dict[str, Any], *, dry_run: bool, assume_yes
                 # rel は deletions.txt 由来の外部文字列。_validate_deletion_path は
                 # パスの安全性しか検査せず、_load_deletions の ANSI 検査も CSI 形式
                 # のみを弾くため、OSC / bare ESC / BS / BEL は生き残り得る（ADR-8 改訂 6）。
-                lines.append(f"  - {sanitize_terminal_text(rel)}")
+                lines.append(f"  - {sanitize_terminal_line(rel)}")
     else:
         # 候補一覧は _apply_deletions() 内でプロンプト前に表示済み。
         # assume_yes の場合はプロンプトスキップを明示する。
