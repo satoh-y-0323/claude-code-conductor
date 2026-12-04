@@ -34,6 +34,24 @@ from c3.migrate import (
 # ヘルパー
 # ---------------------------------------------------------------------------
 
+def _apply_through(db_path: Path, tmp_path: Path, last: str) -> list[str]:
+    """実 migrations のうち 001〜``last`` だけを適用する（その時点の状態を検証するため）。
+
+    009 が agent_outcomes を DROP するため、004/005 の性質（テーブル・列・INDEX の
+    作成と保持）は 009 を含まない限定ディレクトリで測る。
+    """
+    import shutil  # noqa: PLC0415
+
+    from c3.migrate import _DEFAULT_MIGRATIONS_DIR  # noqa: PLC0415
+
+    mdir = tmp_path / f"migrations_through_{last}"
+    mdir.mkdir(exist_ok=True)
+    for f in sorted(_DEFAULT_MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql")):
+        if f.name[:3] <= last:
+            shutil.copy(f, mdir / f.name)
+    return apply_pending_migrations(db_path, migrations_dir=mdir)
+
+
 def _make_migration(migrations_dir: Path, name: str, content: str) -> Path:
     """migrations_dir に SQL ファイルを書き出す。"""
     migrations_dir.mkdir(parents=True, exist_ok=True)
@@ -777,7 +795,7 @@ class TestMigrate004AgentOutcomes:
     def test_apply_004_creates_expected_indexes(self, tmp_path: Path):
         """H3: agent_outcomes 用の 2 INDEX（cell / session）が作成される。"""
         db_path = tmp_path / "c3.db"
-        apply_pending_migrations(db_path)
+        _apply_through(db_path, tmp_path, "004")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -834,7 +852,7 @@ class TestMigrate004AgentOutcomes:
     def test_agent_outcomes_columns(self, tmp_path: Path):
         """H5: agent_outcomes の列構成が仕様通り（role/task_complexity/tier/success/gate/note/session_id/ts）。"""
         db_path = tmp_path / "c3.db"
-        apply_pending_migrations(db_path)
+        _apply_through(db_path, tmp_path, "004")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -978,7 +996,7 @@ class TestMigrate005DropAgentTierBandit:
     def test_apply_005_drops_agent_tier_bandit_keeps_agent_outcomes(self, tmp_path: Path):
         """I2: 005 適用後、agent_tier_bandit が消滅し agent_outcomes は存置される。"""
         db_path = tmp_path / "c3.db"
-        apply_pending_migrations(db_path)
+        _apply_through(db_path, tmp_path, "005")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -1057,8 +1075,8 @@ class TestMigrate005DropAgentTierBandit:
         finally:
             conn.close()
 
-        # 実 migrations ディレクトリ（005 を含む）から続きを適用する
-        applied = apply_pending_migrations(db_path)
+        # 005 までの続きを適用する（009 が agent_outcomes を DROP するため 005 で止める）
+        applied = _apply_through(db_path, tmp_path, "005")
         assert "005" in applied, f"005 が applied に含まれない: {applied}"
 
         conn = sqlite3.connect(str(db_path))

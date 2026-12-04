@@ -1,50 +1,22 @@
 """tests/test_pricing.py
 
-v2.21.0 pricing.py の単体テスト（8 件）。
+pricing.py の単体テスト。
 純関数のみのため tmp_path 不要。
 
 テスト内容:
-  P1-P3: resolve_tier の部分一致（opus / sonnet / haiku）
-  P4:    resolve_tier で未知モデルは None
   P5:    compute_cost_usd: Opus 4.7（現行）の手計算 USD 一致
   P6:    compute_cost_usd: Opus 4.1（旧世代）が $15 系で計算される（世代振り分け回帰テスト）
   P7:    compute_cost_usd: cache_read と cache_create がそれぞれ独立単価で計上される
   P8:    compute_cost_usd: Sonnet / Haiku 現行の手計算一致
   P9:    compute_cost_usd: 不明モデルは (0.0, False) で非例外
   P10:   known_models が単価表キーを全て含む
-  P15:   tier_reference_cost: 単調性（haiku < sonnet < opus）
-  P16:   tier_reference_cost: 既知 3 tier が > 0
-  P17:   tier_reference_cost: 未知 tier は 0.0
-  P18:   tier_reference_cost: 値が _PRICING の input+output 和に一致
 """
 
 from __future__ import annotations
 
 import pytest
 
-from c3.pricing import compute_cost_usd, known_models, resolve_tier, tier_reference_cost
-
-
-class TestResolveTier:
-    """P1〜P4: resolve_tier のテスト。"""
-
-    def test_opus_model_returns_opus(self):
-        """P1: 'opus' を含むモデルは 'opus' を返す。"""
-        assert resolve_tier("claude-opus-4-7-20260101") == "opus"
-
-    def test_sonnet_model_returns_sonnet(self):
-        """P2: 'sonnet' を含むモデルは 'sonnet' を返す。"""
-        assert resolve_tier("claude-sonnet-4-6") == "sonnet"
-
-    def test_haiku_model_returns_haiku(self):
-        """P3: 'haiku' を含むモデルは 'haiku' を返す。"""
-        assert resolve_tier("claude-haiku-4-5-20251001") == "haiku"
-
-    def test_unknown_model_returns_none(self):
-        """P4: 'gpt-4' 等の未知モデルは None を返す。"""
-        assert resolve_tier("gpt-4") is None
-        assert resolve_tier("gemini-pro") is None
-        assert resolve_tier("") is None
+from c3.pricing import compute_cost_usd, known_models
 
 
 class TestComputeCostUsd:
@@ -227,44 +199,3 @@ class TestOpusGenerationRegression:
         assert cost == pytest.approx(5.0, rel=1e-6), (
             f"Opus 4.7 が現行 ($5) に分類されなかった: cost={cost}"
         )
-
-
-class TestTierReferenceCost:
-    """P15〜P18: tier_reference_cost のテスト（v2.23.0 T1）。
-
-    AC-10: haiku<sonnet<opus の単調性・未知 tier は 0.0。
-    tie-break 静的 fallback 用のため、絶対値より順位が重要。
-    """
-
-    def test_monotonicity_haiku_lt_sonnet_lt_opus(self):
-        """P15: haiku < sonnet < opus の単調性が成立する（AC-10）。"""
-        haiku = tier_reference_cost("haiku")
-        sonnet = tier_reference_cost("sonnet")
-        opus = tier_reference_cost("opus")
-        assert haiku < sonnet < opus, (
-            f"単調性違反: haiku={haiku}, sonnet={sonnet}, opus={opus}"
-        )
-
-    def test_known_tiers_are_positive(self):
-        """P16: 既知 3 tier（haiku/sonnet/opus）はすべて > 0。"""
-        assert tier_reference_cost("haiku") > 0
-        assert tier_reference_cost("sonnet") > 0
-        assert tier_reference_cost("opus") > 0
-
-    def test_unknown_tier_returns_zero(self):
-        """P17: 未知 tier（"gpt"・"unknown"）は 0.0 を返す。"""
-        assert tier_reference_cost("gpt") == 0.0
-        assert tier_reference_cost("unknown") == 0.0
-        assert tier_reference_cost("") == 0.0
-
-    def test_values_match_pricing_input_plus_output(self):
-        """P18: 値が _PRICING の input+output 単価和に一致する。
-
-        _PRICING 参照値:
-          haiku-4-5:  input=1.0, output=5.0  → 合計 6.0
-          sonnet-4-5: input=3.0, output=15.0 → 合計 18.0
-          opus-4-5:   input=5.0, output=25.0 → 合計 30.0
-        """
-        assert tier_reference_cost("haiku") == pytest.approx(6.0, rel=1e-9)
-        assert tier_reference_cost("sonnet") == pytest.approx(18.0, rel=1e-9)
-        assert tier_reference_cost("opus") == pytest.approx(30.0, rel=1e-9)

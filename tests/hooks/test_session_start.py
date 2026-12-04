@@ -384,10 +384,11 @@ class TestInitC3Db:
         # tier-routing フェーズ2.5 (migration 005・ADR-25-4): read_agent_tier_params が
         # agent_outcomes からの導出集計に置換されたため agent_tier_bandit も DROP された
         # （下の legacy_dropped へ移動）。
+        # tier-routing 撤去（migration 009）: agent_outcomes も DROP された（下の legacy_dropped）。
         expected = {
             'schema_migrations',
             'review_decisions',
-            'agent_outcomes',
+            'agent_cost_runs',
         }
         missing = expected - tables
         assert not missing, f"作られていないテーブル: {missing}"
@@ -400,6 +401,7 @@ class TestInitC3Db:
             'tier_bandit', 'tier_recent_outcomes',
             'agent_tier_bandit',
             'agent_runs',
+            'agent_outcomes',
         }
         assert not (legacy_dropped & tables), (
             f"廃止済みのテーブルが残っている: {legacy_dropped & tables}"
@@ -665,7 +667,7 @@ class TestInitC3Db:
     def test_current_tables_exist_after_full_migration(self, tmp_path: Path):
         """
         migration 008 が適用されても、現役テーブルは存在し続ける。
-        （正の双子: agent_outcomes / agent_cost_runs / review_decisions / schema_migrations）
+        （正の双子: agent_cost_runs / review_decisions / schema_migrations）
         """
         module = _load_hook_module()
         db_path = tmp_path / "c3.db"
@@ -675,7 +677,7 @@ class TestInitC3Db:
         tables = _list_tables(db_path)
 
         # 現役テーブルが全て存在すること
-        required_tables = {'agent_outcomes', 'agent_cost_runs', 'review_decisions', 'schema_migrations'}
+        required_tables = {'agent_cost_runs', 'review_decisions', 'schema_migrations'}
         missing = required_tables - tables
         assert not missing, (
             f"必須の現役テーブルが不足しています: {missing}"

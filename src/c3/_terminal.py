@@ -1,6 +1,6 @@
 """Shared terminal helpers for c3 CLI subcommands.
 
-Used by cli_doctor.py, cli_tier.py, cli_ask.py, question.py, and future
+Used by cli_doctor.py, cli_ask.py, question.py, and future
 cli_*.py to keep terminal-facing logic in one place:
 
 - ``supports_color`` / ``strip_ansi`` / ``sanitize_terminal_text``: ANSI

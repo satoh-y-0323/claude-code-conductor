@@ -1,35 +1,24 @@
-"""Tests for src/c3/cli_metrics.py (`c3 metrics` P4 効果の総括メトリクス CLI)。
+"""Tests for src/c3/cli_metrics.py (`c3 metrics` 効果の総括メトリクス CLI)。
 
-test-cli タスク（plan-report-20260706-221212.md T4）の Red テスト。
-tests/test_cli_tier.py を雛形とし、architecture-report-20260706-213701.md
-§2-4（cli_metrics.py 出力仕様）/ §3（テスト戦略）に準拠する。
-
-観点（plan T4 / architecture §2-4・§3 より）:
-- `--json` トップレベルスキーマ（generated_at/since/months/examples/
-  prevented_detection/rework/rework_cost）と section 別 data_available。
+観点:
+- `--json` トップレベルスキーマ（generated_at/since/examples/
+  prevented_detection/agent_cost）と section 別 data_available。
 - headline（fixed_medium_plus・critical/high/medium 内訳・fixed_unknown）は
   `read_review_decision_matrix` から CLI 層で導出される単一算出源であり、
   `--examples` 上限を超える fixed 行があっても過小計上されないこと。
-- role_distribution の review/development/other 3 分類振り分け。
-- 人間向け出力: ヘッドライン文字列・「収集中（forward-only）」表示は
-  [1] 事前検出実績セクション限定（[2]/[3] は独立表示）・※ 注記行。
-- note 検証: `rework_cost.note` / `fix_cycles.note` の文字列値と ※ 行のみを
-  対象に、要旨キーワード部分一致＋監査 finding ID パターン/DB 内部名の
-  非混入 negative assertion（`--json` 全体・`examples[].checklist_id`・
-  JSON キー名は対象外・DC-AM-001 round 5）。
+- 人間向け出力: ヘッドライン文字列・「収集中」表示。
 - DB 不在 → stderr + exit 1 / 不正 `--since` 書式 → DB アクセス前に
-  stderr + exit 1 / `--months`・`--examples` の非負整数検証（0・負値の境界）。
-- `--since` / `--months` / `--examples` の反映。
-- `rework.trend` の JSON と人間向けが同一のゼロ埋め済み暦月集合を持つこと。
+  stderr + exit 1 / `--examples` の正の整数検証（0・負値の境界）。
+- `--since` / `--examples` の反映。
+- DB 由来文字列のサニタイズ（人間向け・--json）と DB 例外時の stderr 型名のみ出力。
 
-c3.cli_metrics は本タスク開始時点では未実装だったため、本ファイルの import は
-ModuleNotFoundError で失敗していた（Red フェーズの単一起因）。
+tier-routing 撤去に伴い、差し戻し・手戻りセクションと `--months` は無くなった
+（Agent 別コストのテストは tests/test_cli_metrics_agent_cost.py）。
 """
 
 from __future__ import annotations
 
 import argparse
-import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -75,31 +64,6 @@ def _seed_review_decision(
     )
 
 
-def _seed_agent_outcome_at(
-    db: Path,
-    *,
-    role: str = "developer",
-    complexity: str = "medium",
-    tier: str = "sonnet",
-    success: bool,
-    gate: str | None,
-    session_id: str | None,
-    ts_iso: str,
-) -> None:
-    """agent_outcomes に任意の ts（ISO8601 文字列）で直接 INSERT した。"""
-    conn = sqlite3.connect(str(db))
-    try:
-        conn.execute(
-            "INSERT INTO agent_outcomes "
-            "(role, task_complexity, tier, success, gate, note, session_id, ts) "
-            "VALUES (?, ?, ?, ?, ?, NULL, ?, ?)",
-            (role, complexity, tier, 1 if success else 0, gate, session_id, ts_iso),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-
 def _seed_cost_run_at(
     db: Path,
     *,
@@ -135,7 +99,6 @@ def _make_args(**overrides) -> argparse.Namespace:
     defaults = dict(
         as_json=False,
         since=None,
-        months=12,
         examples=5,
     )
     defaults.update(overrides)
@@ -185,7 +148,7 @@ def _seed_review_decision_raw(
 def _never_call_locate_c3_db(monkeypatch: pytest.MonkeyPatch) -> dict:
     """locate_c3_db が呼ばれたら記録する spy を仕込み、呼び出し検出用 dict を返す。
 
-    入力検証（--since 書式・--months/--examples 非負整数）が DB アクセス前に
+    入力検証（--since 書式・--examples 非負整数）が DB アクセス前に
     行われることを固定するため、DB 探索そのものが発生しないことを確認する。
     """
     called = {"value": False}
@@ -260,20 +223,6 @@ class TestInputValidationBeforeDbAccess:
         assert rc == 1
         assert called["value"] is False
 
-    @pytest.mark.parametrize("months", [0, -1])
-    def test_months_non_positive_returns_exit1_before_db_access(
-        self, months: int, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """--months 0 / 負値は DB アクセス前に stderr + exit 1（--since と同じ扱い）。"""
-        called = _never_call_locate_c3_db(monkeypatch)
-
-        rc = cli_metrics.handle_metrics(_make_args(months=months))
-
-        assert rc == 1
-        assert capsys.readouterr().err
-        assert called["value"] is False
-
     @pytest.mark.parametrize("examples", [0, -1])
     def test_examples_non_positive_returns_exit1_before_db_access(
         self, examples: int, monkeypatch: pytest.MonkeyPatch,
@@ -288,11 +237,11 @@ class TestInputValidationBeforeDbAccess:
         assert capsys.readouterr().err
         assert called["value"] is False
 
-    def test_default_months_and_examples_are_accepted(
+    def test_default_examples_are_accepted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
-        """既定値（months=12 / examples=5）は正常に受理される（回帰防止）。"""
+        """既定値（examples=5）は正常に受理される（回帰防止）。"""
         db = tmp_path / "c3.db"
         _create_c3_db(db)
 
@@ -331,10 +280,12 @@ class TestJsonTopLevelSchema:
         assert rc == 0
         data = _load_json(capsys)
         for key in (
-            "generated_at", "since", "months", "examples",
-            "prevented_detection", "rework", "rework_cost",
+            "generated_at", "since", "examples",
+            "prevented_detection", "agent_cost",
         ):
             assert key in data, f"トップレベルキー {key!r} が --json 出力に無い"
+        for gone in ("months", "rework", "rework_cost"):
+            assert gone not in data, f"撤去済みキー {gone!r} が --json 出力に残っている"
 
     def test_data_available_is_separated_per_section_not_top_level(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -351,8 +302,7 @@ class TestJsonTopLevelSchema:
         data = _load_json(capsys)
         assert "data_available" not in data
         assert "data_available" in data["prevented_detection"]
-        assert "data_available" in data["rework"]
-        assert "data_available" in data["rework_cost"]
+        assert "data_available" in data["agent_cost"]
 
     def test_empty_db_all_sections_data_unavailable(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -366,8 +316,7 @@ class TestJsonTopLevelSchema:
         assert rc == 0
         data = _load_json(capsys)
         assert data["prevented_detection"]["data_available"] is False
-        assert data["rework"]["data_available"] is False
-        assert data["rework_cost"]["data_available"] is False
+        assert data["agent_cost"]["data_available"] is False
 
 
 def _load_json(capsys: pytest.CaptureFixture) -> dict:
@@ -491,79 +440,6 @@ class TestHeadlineMatrixDerivation:
 # ---------------------------------------------------------------------------
 
 
-class TestRoleDistributionOther:
-
-    def test_json_role_distribution_has_three_categories(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-        _seed_agent_outcome_at(
-            db, role="tester", success=False, gate="E-1",
-            session_id="sess-role-1", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-        _seed_agent_outcome_at(
-            db, role="developer", success=False, gate="D-3",
-            session_id="sess-role-2", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-        _seed_agent_outcome_at(
-            db, role="developer", success=False, gate=None,
-            session_id="sess-role-3", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        role_dist = data["rework"]["role_distribution"]
-        assert set(role_dist.keys()) == {"review", "development", "other"}
-
-        review_total = sum(r["count"] for r in role_dist["review"])
-        dev_total = sum(r["count"] for r in role_dist["development"])
-        other_total = sum(r["count"] for r in role_dist["other"])
-        assert review_total == 1
-        assert dev_total == 1
-        assert other_total == 1
-
-    def test_unclassified_gate_is_not_dropped(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """METRICS_REVIEW_GATES / METRICS_DEV_GATES いずれにも属さない gate
-        （NULL 含む）が黙って捨てられず other に現れる（DC-AM-003）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-        _seed_agent_outcome_at(
-            db, role="developer", success=False, gate="D-9-unknown",
-            session_id="sess-unclassified-1", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        other = data["rework"]["role_distribution"]["other"]
-        assert any(r["gate"] == "D-9-unknown" for r in other)
-
-    def test_human_output_shows_other_bucket_separately(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-        _seed_agent_outcome_at(
-            db, role="developer", success=False, gate="D-9-unknown",
-            session_id="sess-unclassified-2", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-
-        rc = _run(_make_args(), db, monkeypatch)
-
-        assert rc == 0
-        out = capsys.readouterr().out
-        assert "other" in out or "その他" in out
-
-
 # ---------------------------------------------------------------------------
 # section 別「収集中」抑止（DC-GP-003）
 # ---------------------------------------------------------------------------
@@ -588,15 +464,11 @@ class TestSectionSeparatedCollectingDisplay:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
-        """prevented_detection のみ空で rework/rework_cost にデータがある場合、
+        """prevented_detection のみ空で agent_cost にデータがある場合、
         `data_available` が section 別に true/false 混在で正しく分離される
         （DC-GP-003）。"""
         db = tmp_path / "c3.db"
         _create_c3_db(db)
-        _seed_agent_outcome_at(
-            db, role="tester", success=False, gate="E-1",
-            session_id="sess-sep-1", ts_iso="2026-06-01T00:00:00+00:00",
-        )
         _seed_cost_run_at(
             db, session_id="sess-sep-1", agent_id="agent-sep-1",
             total_cost_usd=1.0, recorded_at_iso="2026-06-01T00:00:00+00:00",
@@ -605,21 +477,15 @@ class TestSectionSeparatedCollectingDisplay:
         data_json = _run_json(db, monkeypatch)
 
         assert data_json["prevented_detection"]["data_available"] is False
-        assert data_json["rework"]["data_available"] is True
-        assert data_json["rework_cost"]["data_available"] is True
+        assert data_json["agent_cost"]["data_available"] is True
 
     def test_prevented_detection_only_empty_human_output_exit0_and_shows_collecting(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
-        """[1] は「収集中」表示・[2] 差し戻し傾向・[3] コスト概況は独立に
-        表示され exit 0 となる（DC-GP-003）。"""
+        """[1] は「収集中」表示・Agent 別コストは独立に表示され exit 0 となる（DC-GP-003）。"""
         db = tmp_path / "c3.db"
         _create_c3_db(db)
-        _seed_agent_outcome_at(
-            db, role="tester", success=False, gate="E-1",
-            session_id="sess-sep-2", ts_iso="2026-06-01T00:00:00+00:00",
-        )
         _seed_cost_run_at(
             db, session_id="sess-sep-2", agent_id="agent-sep-2",
             total_cost_usd=1.0, recorded_at_iso="2026-06-01T00:00:00+00:00",
@@ -630,7 +496,7 @@ class TestSectionSeparatedCollectingDisplay:
         assert rc == 0
         out = capsys.readouterr().out
         assert "収集中" in out
-        assert "E-1" in out or "tester" in out
+        assert "developer" in out
 
 
 def _run_json(db: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
@@ -650,199 +516,13 @@ def _run_json(db: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# rework_cost.data_available は行の存在で判定する（code-review-report-
-# 20260707-011501.md item1）
-# ---------------------------------------------------------------------------
-
-
-class TestReworkCostDataAvailableReflectsRowExistence:
-
-    def test_zero_cost_rows_still_data_available(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """[item1] `agent_cost_runs` に `total_cost_usd=0.0` の行のみが存在する
-        場合でも `rework_cost.data_available` は True（行が存在するため）で
-        あるべき固定テスト。architecture §2-4 の定義は「集計対象行が存在すれば
-        true」だが、本タスク開始時点の実装は合計 USD が正かどうかで判定して
-        おり、無料枠・キャッシュヒット等で 0 円行のみが存在するケースを誤って
-        「収集中」（data_available=False）扱いにしていた（Red）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-        # rework session を agent_outcomes に追加（success=0, gate=E-1）
-        _seed_agent_outcome_at(
-            db, role="tester", success=False, gate="E-1",
-            session_id="sess-zero-1", ts_iso="2026-06-01T00:00:00+00:00",
-        )
-        # その session_id に対して 0 円の cost_run を追加
-        _seed_cost_run_at(
-            db, session_id="sess-zero-1", agent_id="agent-zero-1",
-            total_cost_usd=0.0, recorded_at_iso="2026-06-01T00:00:00+00:00",
-        )
-
-        data_json = _run_json(db, monkeypatch)
-
-        assert data_json["rework_cost"]["overall_total_usd"] == 0.0
-        assert data_json["rework_cost"]["data_available"] is True, (
-            "0 円行のみでも行は存在するため data_available は True であるべき"
-        )
-
-
-# ---------------------------------------------------------------------------
-# note 検証（要旨キーワード一致＋スコープ限定 negative assertion）
-# ---------------------------------------------------------------------------
-
-
-_FORBIDDEN_FINDING_ID_PATTERN = re.compile(r"\b(?:DC|CR|SR)-[A-Z0-9]+-\d+\b")
-_FORBIDDEN_ROUND_PATTERN = re.compile(r"\bround\s*\d+\b", re.IGNORECASE)
-_FORBIDDEN_DB_INTERNAL_NAMES = (
-    "agent_cost_runs",
-    "agent_outcomes",
-    "recorded_at",
-)
-
-
-def _assert_note_is_clean(note: str) -> None:
-    """note 文字列値に監査 finding ID パターン・DB 内部名が含まれないことを
-    固定する（DC-AM-001 round 5・スコープは note 文字列値そのもの）。"""
-    assert not _FORBIDDEN_FINDING_ID_PATTERN.search(note), (
-        f"note に監査 finding ID パターンが混入している: {note!r}"
-    )
-    assert not _FORBIDDEN_ROUND_PATTERN.search(note), (
-        f"note に round N 参照が混入している: {note!r}"
-    )
-    for name in _FORBIDDEN_DB_INTERNAL_NAMES:
-        assert name not in note, f"note に DB 内部名 {name!r} が混入している: {note!r}"
-
-
-class TestNoteVerification:
-
-    def test_rework_cost_note_conveys_population_mismatch_gist(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """rework_cost.note は母集団非一致・session 粒度近似の要旨キーワード
-        （例: 「近似」「session」「母集団」「目安」等）の部分一致で検証する
-        （特定の内部 ID 文字列は固定しない）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        note = data["rework_cost"]["note"]
-        assert any(kw in note for kw in ("近似", "session", "母集団", "目安"))
-
-    def test_fix_cycles_note_conveys_approximation_gist(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        note = data["rework"]["fix_cycles"]["note"]
-        assert any(kw in note for kw in ("近似", "session", "セッション"))
-
-    def test_rework_cost_note_string_value_excludes_internal_terms(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True, since="2026-01-01"), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        _assert_note_is_clean(data["rework_cost"]["note"])
-
-    def test_fix_cycles_note_string_value_excludes_internal_terms(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        _assert_note_is_clean(data["rework"]["fix_cycles"]["note"])
-
-    def test_human_output_note_line_excludes_internal_terms(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """人間向け出力の ※ 注記行（note 由来の 1 行）にも内部監査 ID・
-        DB 内部名が混入していない。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(), db, monkeypatch)
-
-        assert rc == 0
-        out = capsys.readouterr().out
-        note_lines = [line for line in out.splitlines() if line.strip().startswith("※")]
-        assert note_lines, "※ 注記行が人間向け出力に見つからない"
-        for line in note_lines:
-            _assert_note_is_clean(line)
-
-    def test_note_negative_assertion_does_not_apply_to_examples_checklist_id(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """examples[].checklist_id に DC-XX-NNN 形式（design-critic 記録）が
-        正当に出現しても、それは note の negative assertion 対象外である。
-        --json 全体には DC- 形式の checklist_id が含まれる一方、note 文字列
-        自体には混入していないことを両方固定する（DC-AM-001 round 5）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-        _seed_review_decision(
-            db, checklist_id="DC-AS-001", decision="fixed", reviewer="design-critic",
-            severity="high", decided_at_iso="2026-06-01T00:00:00+00:00",
-        )
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        checklist_ids = [e["checklist_id"] for e in data["prevented_detection"]["examples"]]
-        assert "DC-AS-001" in checklist_ids, "design-critic 記録の checklist_id が正当に出現するはず"
-        # note 値そのものには監査 ID は含まれない（examples とは別フィールド）
-        _assert_note_is_clean(data["rework_cost"]["note"])
-        _assert_note_is_clean(data["rework"]["fix_cycles"]["note"])
-
-    def test_note_negative_assertion_does_not_apply_to_rework_session_count_key(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """`rework_session_count` は `rework_cost` dict の JSON 公開キーであり
-        禁止語ではない（DC-AM-001 round 5）。JSON キーとして存在することを
-        許容しつつ、note 値の禁止語チェックとは独立であることを固定する。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        assert "rework_session_count" in data["rework_cost"]
-        assert "rework_session_count" not in data["rework_cost"]["note"]
-
-
-# ---------------------------------------------------------------------------
-# --since / --months / --examples の反映
+# --since / --examples の反映
 # ---------------------------------------------------------------------------
 
 
 class TestFlagReflection:
 
-    def test_json_echoes_since_months_examples_values(
+    def test_json_echoes_since_examples_values(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
@@ -850,14 +530,13 @@ class TestFlagReflection:
         _create_c3_db(db)
 
         rc = _run(
-            _make_args(as_json=True, since="2026-05-01", months=6, examples=3),
+            _make_args(as_json=True, since="2026-05-01", examples=3),
             db, monkeypatch,
         )
 
         assert rc == 0
         data = _load_json(capsys)
         assert data["since"] == "2026-05-01"
-        assert data["months"] == 6
         assert data["examples"] == 3
 
     def test_since_filters_out_rows_before_the_boundary(
@@ -900,48 +579,9 @@ class TestFlagReflection:
         data = _load_json(capsys)
         assert len(data["prevented_detection"]["examples"]) == 2
 
-    def test_months_limits_trend_bucket_count(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(as_json=True, months=3), db, monkeypatch)
-
-        assert rc == 0
-        data = _load_json(capsys)
-        assert len(data["rework"]["trend"]) == 3
-
-
 # ---------------------------------------------------------------------------
 # trend の JSON/人間向けゼロ埋め暦月集合一致（DC-AM-002）
 # ---------------------------------------------------------------------------
-
-
-class TestTrendZeroFillConsistency:
-
-    def test_json_and_human_trend_share_same_zero_filled_months(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """`--json` の trend と人間向け trend が同一のゼロ埋め済み暦月集合を
-        持つ（ゼロ埋めはヘルパー層で確定済みのため CLI/JSON 双方が素通し・
-        追加ゼロ埋め・欠落が生じない・DC-AM-002）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        json_data = _run_json(db, monkeypatch)
-        json_months = {row["month"] for row in json_data["rework"]["trend"]}
-
-        monkeypatch.setattr(c3_db, "locate_c3_db", lambda start=None: db)
-        rc = cli_metrics.handle_metrics(_make_args())
-        assert rc == 0
-        human_out = capsys.readouterr().out
-
-        assert len(json_months) == 12
-        for month in json_months:
-            assert month in human_out, f"人間向け出力に暦月 {month!r} が現れない"
 
 
 # ---------------------------------------------------------------------------
@@ -1021,44 +661,8 @@ class TestJsonOutputSanitization:
         assert "tail" in finding_text
         # JSON 構造（キー・ネスト・checklist_id 値）は維持される
         assert examples[0]["checklist_id"] == "CR-INJ-001"
-        for key in ("generated_at", "since", "months", "examples", "prevented_detection", "rework", "rework_cost"):
+        for key in ("generated_at", "since", "examples", "prevented_detection", "agent_cost"):
             assert key in data
-
-
-# ---------------------------------------------------------------------------
-# [item5 SR-NEW] --months 上限（120）超過は DB アクセス前に stderr + exit 1
-# impl 前は Red だった（当時は下限のみ検証し上限検証が存在しなかった）。
-# ---------------------------------------------------------------------------
-
-
-class TestMonthsUpperBound:
-
-    def test_months_over_max_returns_exit1_before_db_access(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
-    ) -> None:
-        """[item5] `--months 121`（上限 120 超過）は DB アクセス前に
-        stderr + exit 1 になることを固定した。"""
-        called = _never_call_locate_c3_db(monkeypatch)
-
-        rc = cli_metrics.handle_metrics(_make_args(months=121))
-
-        assert rc == 1
-        assert capsys.readouterr().err
-        assert called["value"] is False, "--months 上限検証前に DB へアクセスしている"
-
-    def test_months_at_max_boundary_is_accepted(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture,
-    ) -> None:
-        """[item5] `--months 120`（上限値ちょうど）は正常に受理される
-        （下限 0/-1 の既存境界テストと同型の回帰防止・現状も上限が無いため
-        通る＝impl 前後で不変の境界ガード）。"""
-        db = tmp_path / "c3.db"
-        _create_c3_db(db)
-
-        rc = _run(_make_args(months=120), db, monkeypatch)
-
-        assert rc == 0
 
 
 # ---------------------------------------------------------------------------
@@ -1173,7 +777,7 @@ class TestUnicodeLineSeparatorSanitization:
         assert "before" in finding_text
         assert "after" in finding_text
         assert examples[0]["checklist_id"] == "CR-INJ-020"
-        for key in ("generated_at", "since", "months", "examples", "prevented_detection", "rework", "rework_cost"):
+        for key in ("generated_at", "since", "examples", "prevented_detection", "agent_cost"):
             assert key in data
 
     def test_human_finding_text_u2028_stripped(

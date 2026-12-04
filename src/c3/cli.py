@@ -26,7 +26,6 @@ from c3 import (
     cli_plan,
     cli_recall,
     cli_run,
-    cli_tier,
     cli_update,
 )
 
@@ -49,7 +48,6 @@ def build_parser() -> argparse.ArgumentParser:
     cli_list.register(sub)
     cli_doctor.register(sub)
     cli_plan.register(sub)
-    cli_tier.register(sub)
     cli_metrics.register(sub)
     cli_ask.register(sub)
     cli_recall.register(sub)
