@@ -3,7 +3,7 @@
 歴史的経緯で索引ファイルは ``.hnsw`` 拡張子を持つが、
 中身は numpy の ``.npy`` ペイロード（ndarray shape (N, dim) float32）である。
 hnswlib から numpy ブルートフォース検索へ移行した際にファイル名を変えると
-配布先の hooks（recall_inject / recall_autorebuild）が無改修で動かなくなるため、
+配布先の hook（recall_autorebuild）が無改修で動かなくなるため、
 拡張子のみ維持してペイロードだけ numpy に切り替えている。
 
 モジュールが担う 3 つの責務:

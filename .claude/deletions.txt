@@ -104,3 +104,15 @@ skills/dev-workflow/references/c3-omission-declaration.md
 skills/autonomous-mode/scripts/mode_line.py
 hooks/session_mode_watch.py
 docs/autonomous-mode-onboarding.md
+
+# ---- v2.88.0: tier-routing と recall 自動注入の撤去 ----
+hooks/recall_inject.py
+hooks/select_tier.py
+hooks/tier_autoapply.py
+hooks/tier_gap_check.py
+skills/dev-workflow/scripts/record_agent_outcome.py
+skills/dev-workflow/references/record-protocol.md
+state/tier_selection.json
+state/tier_autoapply.jsonl
+state/tier_autoapply.jsonl.lock
+logs/prompt-history.jsonl

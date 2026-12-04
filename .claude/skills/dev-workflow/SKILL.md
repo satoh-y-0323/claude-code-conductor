@@ -43,19 +43,12 @@ user-invocable: false
 
 ---
 
-## tier-routing 結果記録の運用
-
-記録規約と推奨 Tier の機械適用（developer・Red の tester の起動時の `model:` 自動注入）の詳細は `.claude/skills/dev-workflow/references/record-protocol.md` を Read する。記録コマンドは各ゲートの節に置いてあり、そのゲートで実行する。
-
----
-
 ## フェーズ A: ヒアリング
 
 `.claude/agents/interviewer.md` を Read してペルソナを採用する。
 
 今日のセッションファイルに以下を追記する（未登録の場合のみ）:
 - `- [ ] ヒアリング` / `- [ ] 設計` / `- [ ] 計画`
-- `tier-routing複雑度: {ワークフロー開始時に UserPromptSubmit hook が表示した [tier-routing 推奨] の複雑度}`（1 度だけ追記。既にあれば追記しない。以降の全 tier-routing 記録ブロックの `--complexity` はこの行の値を参照する）
 
 ### A-1〜A-3: 動的ヒアリング（ルーブリック型）
 
@@ -95,24 +88,8 @@ user-invocable: false
 
 承認後 → セッションファイルの `- [ ] ヒアリング` を `- [x] ヒアリング` に Edit し、`現在地:` を `現在地: フェーズB 設計中` に Edit して**フェーズ B** へ。直前の `現在地:` に接尾辞 `（範囲の追加）` か `（レビュー差し戻し）` が付いていれば、書き換えた値にも同じ接尾辞を保つ（「単位の途中で範囲を加える」の「`現在地:` の運び方」）。
 
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role interviewer --outcome success --gate A-4 \
-  --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-```
-（interviewer を Agent ツールでサブエージェント起動した場合は `--execution subagent` を渡す。その場合 `--tier` は不要）
-
 **知識蓄積:**
 - 「否認・修正を依頼する」「否認・自分でファイルを編集する」: `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する
-- **tier-routing 結果記録（否認時）**:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role interviewer --outcome failure --gate A-4 \
-    --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-  ```
 - 承認かつ非自明なアプローチが有効だった場合: `## うまくいったアプローチ` に追記し `patterns` にも追加する
 
 ---
@@ -165,24 +142,8 @@ c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
 
 承認後 → セッションファイルの `- [ ] 設計` を `- [x] 設計` に Edit し、`現在地:` を `現在地: フェーズC 計画中` に Edit して**フェーズ C** へ。直前の `現在地:` に接尾辞 `（範囲の追加）` か `（レビュー差し戻し）` が付いていれば、書き換えた値にも同じ接尾辞を保つ（「単位の途中で範囲を加える」の「`現在地:` の運び方」）。
 
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role architect --outcome success --gate B-3 \
-  --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-```
-（architect を Agent ツールでサブエージェント起動した場合は `--execution subagent` を渡す。その場合 `--tier` は不要）
-
 **知識蓄積:**
 - 「否認・修正を依頼する」「否認・自分でファイルを編集する」: `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する
-- **tier-routing 結果記録（否認時）**:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role architect --outcome failure --gate B-3 \
-    --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-  ```
 - 承認かつ非自明なアプローチが有効だった場合: `## うまくいったアプローチ` に追記し `patterns` にも追加する
 
 ---
@@ -268,24 +229,8 @@ C-2 へ戻る全経路（E→C 差し戻し・C-3 層別ルーティング・C-2
 
 承認後 → セッションファイルの `- [ ] 計画` を `- [x] 計画` に Edit し、`現在地:` を `現在地: フェーズD 実装中` に Edit して**C-3（計画監査ゲート）** へ（E→C 差し戻し・範囲の追加の再承認で `C-3: 省略` と判定して承認された場合は C-3 に入らず**フェーズ D** へ）。
 
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role planner --outcome success --gate C-2 \
-  --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-```
-（planner を Agent ツールでサブエージェント起動した場合は `--execution subagent` を渡す。その場合 `--tier` は不要）
-
 **知識蓄積:**
 - 「否認・修正を依頼する」「否認・自分でファイルを編集する」: `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する
-- **tier-routing 結果記録（否認時）**:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role planner --outcome failure --gate C-2 \
-    --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown}
-  ```
 - 承認かつ非自明なアプローチが有効だった場合: `## うまくいったアプローチ` に追記し `patterns` にも追加する
 
 ---
@@ -406,16 +351,6 @@ c3 run .claude/skills/dev-workflow/scripts/record_review_decision.py \
 | C計画 のみ | フェーズ C | planner（該当タスクのみ修正） | C → C-3 |
 
 **是正は小さく・同じ事実を増やさない**: 各フェーズの改訂は、`[対応予定]` の指摘の是正に必要な節だけに限る。同じ事実（数値・書式・一覧・合格条件）を複数の節・レポートへ写さず、1 か所に置いて他は参照で指す（改訂のたびに写し漏れが次の指摘の材料になるため）。レポートの形式（新規タイムスタンプ・`revision:`）は変えない。
-
-**tier-routing 結果記録**: 上表により層別ルーティングが発動した場合（`[対応予定]` が 1 件以上ある場合）のみ、戻り先の最上流 role へ failure を 1 件記録する（`[退ける]`・`[許容]` のみで `[対応予定]` が 0 件・findings なしの場合は記録しない）:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role {interviewer|architect|planner（戻り先 role）} --outcome failure --gate C-3 \
-  --execution persona --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {親モデルのtier名（haiku/sonnet/opus）。判別不能なら unknown} \
-  --note "{層別ルーティングの起因概要（コード断片の逐語引用禁止）}"
-```
-（戻り先 role を Agent ツールでサブエージェント起動した場合は `--execution subagent` を渡す。その場合 `--tier` は不要）
 
 上流フェーズ修正後は下流へ自然に連鎖する（例: B 修正 → C 再計画 → C-2 再承認 → C-3）。各フェーズでも該当 `[対応予定]` の finding のみを反映する。
 
@@ -548,50 +483,20 @@ legacy TDD モードまたは parallel-agents モードで実装される。
 
 Agent ツールで `tester` エージェントを起動する。プロンプトには plan の `test-*` タスクの定義だけを渡す。→ 失敗するテストを先に作成する。**必ず `.claude/reports/test-report-YYYYMMDD-HHMMSS.md` を Write してから終了すること。**（plan の prompt でファイル名が指定されている場合は、tester agent 定義 After の但し書き〔封じ込め条件付き〕に従いそちらを優先する）
 
-**Red 起動プロンプトのマーカー規約**: tester を Agent ツールで起動するプロンプトの**1 行目（文字列先頭）**に、以下の機械可読マーカー行を**必須**で 1 行含める（hook が機械判定に使うため省略できない。parallel 経路の同型マーカーの逐次版）。`tier_autoapply.py` の抽出正規表現は文字列先頭アンカー `\A` のため、2 行目以降・本文中・フェンス内に置くと抽出されず注入されない（SR-AI-001）:
-
-```
-C3_TASK_ID: test-{plan タスクID}
-```
-
-- `{plan タスクID}` は plan-report の当該 Red タスク ID（英数と `.` `_` `-` のみ・200 字以内）。値は下記の failure 記録・D-3 の success/failure 記録の `--task test-{plan タスクID}` と**完全一致**させる。plan タスク ID を持たない bug-fix モードでは D-1 自体がスキップされるため対象外。
-- この行を PreToolUse hook（`tier_autoapply.py`）が抽出し、`test-` プレフィックス条件を満たす tester 起動にのみ推奨 Tier を `model:` へ自動適用する（Red 限定注入・RED_APPLY_ROLES）。record はこのマーカー由来の applied-state を `--task` と突合して実適用 tier を機械解決する。
-- **不変則（D-3/D-5 マーカー付与禁止）**: D-3 / D-5 の tester 起動プロンプトには `C3_TASK_ID: test-...` マーカーを**付与しない**（注入条件はフェーズではなくマーカー値のみをキーにするため、D-3/D-5 に付与すると確認フェーズへ Red 注入が誤発火する）。D-3/D-5 の起動プロンプトに `C3_TASK_ID:` を書く必要がある場合は `confirm-` 等の非 test- 値とする。
-- **マーカー欠落の検知導線**: record 実行時に applied-state 突合失敗の stderr 警告（"marker not injected or task mismatch?"）が出た場合は、マーカー欠落による tier 記録欠損として**セッションファイルの `## 試みたが失敗したアプローチ` へ 1 行記録する**（自律で進めている単位ではあわせて gaps 台帳へも記録する）。
-
 完了後 → セッションファイルの `- [ ] tester: Red フェーズ` を `- [x]` に Edit し、`現在地:` を `現在地: フェーズD 実装中 / 次: developer Green` に Edit する。
-
-**D-1 完了時の成否判定（成否 4 条件のうち条件 1・2）**: Red 成果物の帰属先は Red を書いた tier（gate `D-1`）に統一する。
-
-- **条件 1（Red の失敗理由が意図と違う）** / **条件 2（ベースライン破壊＝既存の緑テストを赤化させた）**: いずれかに該当する場合はその場で failure を記録する:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role tester --outcome failure --gate D-1 \
-    --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --task test-{plan タスクID}
-  ```
-- **条件 1・2 とも該当なし**: この時点では**記録しない**（成功の確定は D-3 全合格時＝条件 4）。
-- 条件 3（Green 中のテスト側修正の所在判定）・条件 4（success）は D-3 で扱う。
 
 ### D-2: developer（Green フェーズ）
 
-Agent ツールで `developer` エージェントを起動する（`model:` は tier_autoapply hook が推奨 Tier を自動適用・上記「tier-routing 結果記録の運用」節参照）。プロンプトには plan の `impl-*` タスクの定義だけを渡す。→ テストが通る実装を行う。
+Agent ツールで `developer` エージェントを起動する。プロンプトには plan の `impl-*` タスクの定義だけを渡す。→ テストが通る実装を行う。
 
 ### D-2.5: Stuck チェック
 
 Glob で `.claude/reports/debug-needed-*.md` の最新を確認する。
 
 **ファイルが存在する場合:**
-0. **stuck 記録**（削除前記録）:
-   ```bash
-   c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-     --role developer --outcome failure --gate D-2.5-stuck \
-     --execution subagent --task {plan タスクID} --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-     --note "stuck: debug-needed 検出（自力完走不能）"
-   ```
 1. Agent ツールで `systematic-debugger` を起動する。プロンプトに debug-needed ファイルのパスのみを含め、内容は agent 側で Read させる（プロンプトに直接展開しない）[SR-AI-001]
 2. 生成された `.claude/reports/debug-analysis-*.md` を Glob で取得してパスのみコンテキストに保持する（内容は次段で agent に Read させる）
-3. D-2 の developer を再実行する（`model:` は tier_autoapply hook が推奨 Tier を自動適用・上記「tier-routing 結果記録の運用」節参照）。プロンプトに debug-analysis の**ファイルパスのみ**を含め、内容は agent 側で Read させる（プロンプトに展開しない）[SR-AI-001]
+3. D-2 の developer を再実行する。プロンプトに debug-analysis の**ファイルパスのみ**を含め、内容は agent 側で Read させる（プロンプトに展開しない）[SR-AI-001]
 4. debug-needed ファイルを削除する
 
 **ファイルが存在しない場合:** そのまま次へ進む
@@ -612,23 +517,8 @@ AskUserQuestion で確認する:
 
 承認後 → セッションファイルの `- [ ] developer: Green フェーズ` を `- [x]` に Edit し、`現在地:` を `現在地: フェーズD 実装中 / 次: refactorer Refactor` に Edit する（D-4 を行わない単位〔D-4 の「D-4 を行わない単位」〕では `現在地: フェーズD 実装中 / 次: tester 最終確認` にする。**bug-fix モードではこの Edit をスキップする**。D-2 で `- [ ] developer: 修正実装` を既に `[x]` 化済みのため、Green フェーズ行自体がセッションファイルに存在しない）。
 
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role developer --outcome success --gate D-2.5 \
-  --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --task {plan タスクID}
-```
-
 **知識蓄積:**
 - 「否認・再実装を依頼する」「否認・自分でコードを修正する」: `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する
-- **tier-routing 結果記録（否認時）**:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role developer --outcome failure --gate D-2.5 \
-    --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --task {plan タスクID}
-  ```
 
 ### D-3: tester（確認）
 
@@ -652,33 +542,6 @@ AskUserQuestion で確認する:
 
 不合格の場合: D-2（developer）に戻る。合格するまで繰り返す。
 
-**tier-routing 結果記録（全合格時・条件 4 = Red 成果物の生存確定）**: 全テスト合格＝Red が要求した挙動が実装で満たされ Red 成果物が生存した確定点なので、Red の tier に success を帰属する（gate `D-1`）:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role tester --outcome success --gate D-1 \
-  --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --task test-{plan タスクID}
-```
-
-**tier-routing 結果記録（不合格時のみ・D-2.5 と重複回避のため全合格時はこの failure ブロックを記録しない・欠陥の所在で判定）**: 欠陥の所在で role・gate を分岐する。
-
-- **テストコード欠陥（条件 3・Red 成果物への帰属）**: `tester` failure を gate `D-1` で記録する（`--gate D-3` ではなく `--gate D-1` に統一・Red 成果物への帰属）:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role tester --outcome failure --gate D-1 \
-    --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --task test-{plan タスクID}
-  ```
-  - **除外境界（条件 3）**: テスト側修正を「仕様変更追随」として failure 記録から除外できるのは、**その裁定がセッションファイルに記録されている場合のみ**とする（裁定記録が無ければ既定で failure を記録する）。
-  - **所在判定チェック観点**: テストコード欠陥かを判定する際、source（プロダクトコード）が誤アサーションへ追従（over-fit）していないかを併せて確認する（over-fit していれば source 側の欠陥＝developer 帰属）。
-- **プロダクトコード欠陥／両方または判別不能**: `developer` failure を gate `D-3` で記録する:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role developer --outcome failure --gate D-3 \
-    --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-    --task {plan タスクID}
-  ```
-
 **Green のコミット（D-3 の全合格の後・D-4 の前）**: D-4 を行う単位では、全合格が確定したら、D-4 の前に Green をコミットする（refactorer の整理が Green を壊したときに戻れる基準点を作るため）。HITL ではコミットを提案し、自律ではローカル commit する。コミットの前に、変わったファイルが plan の `writes` に収まることを確かめる。未コミットの変更が無ければ提案せず、その時点の HEAD を基準点にする。HITL でコミットが断られたら D-4 を行わず、その旨をセッションファイルに書き、`- [ ] refactorer: Refactor フェーズ` を `- [x] refactorer: Refactor フェーズ（行わない: コミットを断られた）` に Edit して D-5 へ進む（refactorer の記録はしない）。D-4 を行わない単位（下記）では、このコミットは行わない（基準点を作る理由が無いので、autonomous-mode の commit の規定に当てはめる場面を作らない）。
 
 ### D-4: refactorer（Refactor フェーズ）
@@ -687,7 +550,7 @@ c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
 
 D-4 を行う単位では、以下を行う。
 
-Agent ツールで `refactorer` エージェントを 1 回起動する（`model:` は tier_autoapply hook が推奨 Tier を自動適用・上記「tier-routing 結果記録の運用」節参照）。プロンプトには基準点（上の Green のコミットのハッシュ）と、plan の全 `refactor-*` タスクの定義（prompt と writes）を渡す。→ テストを壊さずにコードを整理する。D-4 自体には成否の記録を置かない（成否は D-5 で記録する）。
+Agent ツールで `refactorer` エージェントを 1 回起動する。プロンプトには基準点（上の Green のコミットのハッシュ）と、plan の全 `refactor-*` タスクの定義（prompt と writes）を渡す。→ テストを壊さずにコードを整理する。D-4 自体には成否の記録を置かない（成否は D-5 で記録する）。
 
 refactorer の返却報告に「範囲の外の候補」が 1 件以上あれば、「単位の途中で範囲を加える」の控える先に親の言葉で書く。refactorer が作った新しいファイルのうち使われていないものは、削除の関所どおりに扱う（削除はユーザーへ 1 問）。
 
@@ -717,29 +580,9 @@ AskUserQuestion で確認する:
 
 > **コミット提案の理由（データ保全）**: フェーズ E は指摘の是正で作業ツリーを改変するため、D フェーズの成果を未コミットのまま E に入ると、周回中の一時改変の後始末（`git checkout --` 等）で**復元不能に失われる**。フェーズ E 最終承認後のコミット提案とは別物で、こちらは D の成果を確定させるためのもの。リリース時に `git reset --soft` で feat + release の 2 コミットへ squash する運用と両立する。
 
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role tester --outcome success --gate D-5 \
-  --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値}
-```
-
-承認（全合格）では、上の tester の success に加えて refactorer の success を 1 件記録する（D-4 を行わなかったときは記録しない）。D-5 は「Refactor の後も緑か」を測るので、refactorer の返却報告が「整理不要」「一部未実施」でも、緑なら success とする:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role refactorer --outcome success --gate D-5 \
-  --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値}
-```
-
 **知識蓄積:**
 - 「否認・修正を依頼する」「否認・自分でコードを修正する」: `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する
-- **否認時の再修正の依頼先と記録は欠陥の所在で決める**: テストコードの欠陥は `tester`。プロダクトコードの欠陥、または所在を判別できないときは `refactorer`（D-3 で Green を確かめた後なので、赤は Refactor が入れたもの）。refactorer の再修正は、失敗の test-report のパスと基準点（D-3 の Green のコミット）を渡して起動する（`.claude/agents/refactorer.md` の「赤から起動されたとき」）。D-4 を行わなかったとき（D-4 を行わない単位・Green のコミットが断られたとき）は、今までどおり `developer` に帰属させる
-- **tier-routing 結果記録（否認時・欠陥の所在で判定）**: 上の所在の判定で `tester` / `refactorer` / `developer` のいずれかの failure を 1 件記録する:
-  ```bash
-  c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-    --role {tester|refactorer|developer（欠陥の所在で判定）} --outcome failure --gate D-5 \
-    --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値}
-  ```
+- **否認時の再修正の依頼先は欠陥の所在で決める**: テストコードの欠陥は `tester`。プロダクトコードの欠陥、または所在を判別できないときは `refactorer`（D-3 で Green を確かめた後なので、赤は Refactor が入れたもの）。refactorer の再修正は、失敗の test-report のパスと基準点（D-3 の Green のコミット）を渡して起動する（`.claude/agents/refactorer.md` の「赤から起動されたとき」）。D-4 を行わなかったとき（D-4 を行わない単位・Green のコミットが断られたとき）は、今までどおり `developer` に依頼する
 
 ---
 
@@ -827,8 +670,7 @@ TOKEN は `NEEDS_VERIFY` / `NOT_NEEDED` / `UNKNOWN`。UNKNOWN の場合は `{件
    `- [x] 実行検証（省略・既検証 {ファイル名}・plan-report-{タイムスタンプ}）` を新規に追記し、
    既存の `[x]` 行は書き換えない
 3. `現在地:` を `現在地: フェーズE code-review中` に Edit する（NOT_NEEDED 経路と同一）
-4. tier-routing 記録は行わない（tester を起動していないため）
-5. 以降の対象ファイル一覧の生成と tester 起動は実行せず、E-1 へ進む
+4. 以降の対象ファイル一覧の生成と tester 起動は実行せず、E-1 へ進む
 
 省略の出口が不成立の場合、実行検証が必要。tester エージェントを起動して以下の指示を与える:
 
@@ -842,8 +684,6 @@ TOKEN は `NEEDS_VERIFY` / `NOT_NEEDED` / `UNKNOWN`。UNKNOWN の場合は `{件
    実装に与えて正常に処理されることを確認する
 3. **結果を test-report に記録する** — テスト実行結果（成功したテストケース・パラメータ・タイムスタンプ等）を
    `.claude/reports/test-report-YYYYMMDD-HHMMSS.md` の `## 実行検証` 節に記録する
-
-起動時のマーカー: `C3_TASK_ID: confirm-exec-verify`（test- プレフィックスを使わない。Red 限定注入の不変則）
 
 **対象ファイル一覧の入力経路（分岐）** — SR-AI-001：
 - **NEEDS_VERIFY の場合**：検出器を `--print0` フラグ付きで実行し、stdout をファイルへリダイレクトする。
@@ -904,14 +744,6 @@ TOKEN は `NEEDS_VERIFY` / `NOT_NEEDED` / `UNKNOWN`。UNKNOWN の場合は `{件
 **欠陥が出た場合の分岐**:
 tester が欠陥を検出したら、既存の差し戻し経路（**フェーズ C → D-2 developer**。E-0 の欠陥はコードの欠陥なので戻り先は C のまま。戻り先の規則は「単位の途中で範囲を加える」の戻り先を参照）に乗せて修正を進める。
 差し戻しは E 周回として 1 消費する（CR/SR セットなしの周回）。
-
-**tier-routing 結果記録**:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role tester --outcome {success|failure} --gate E-0 \
-  --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --task confirm-exec-verify
-```
 
 ---
 
@@ -1027,24 +859,7 @@ c3 run .claude/skills/dev-workflow/scripts/record_review_decision.py \
   --reviewer {code-reviewer|security-reviewer}
 ```
 
-**tier-routing 結果記録（帰属判定）**: tier-routing 帰属判定の記録規定（role 判定基準・帰属根拠トークンの判定規約・note の書き方）は `references/record-protocol.md` を Read する。CR・SR 指摘をそれぞれ分析し、各々から最上流起因 role を判定して failure を記録する（`--gate E-1` は CR 由来のみ・`--gate E-2` は SR 由来のみ。帰属判定の `--note` には帰属根拠トークンを必須含める: 迷いなく特定=`帰属根拠:明確`、迷った末に選んだ=`帰属根拠:要判断`）。**`> **[対応予定]**` を付けた指摘が無い出所のゲートへは failure を記録しない**（CR 由来に 1 件以上あれば `--gate E-1`、SR 由来に 1 件以上あれば `--gate E-2` の bash ブロックのみ実行する。台帳で閉じる・退けるだけの出所は記録しない）:
-```bash
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role {developer|tester|refactorer|architect|planner|interviewer（帰属判定）} --outcome failure --gate E-1 \
-  --execution {developer・tester・refactorer=subagent / architect・planner・interviewer=persona} \
-  --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {developer・tester・refactorer は省略 / architect・planner・interviewer は親モデルのtier名} \
-  --note "{帰属理由}"
-c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-  --role {developer|tester|refactorer|architect|planner|interviewer（帰属判定）} --outcome failure --gate E-2 \
-  --execution {developer・tester・refactorer=subagent / architect・planner・interviewer=persona} \
-  --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-  --tier {developer・tester・refactorer は省略 / architect・planner・interviewer は親モデルのtier名} \
-  --note "{帰属理由}"
-```
-（architect・planner・interviewer を Agent ツールでサブエージェント起動した場合は `--execution subagent` を渡す。その場合 `--tier` は不要）
-
-戻り先への遷移（セッションファイルの更新を含む）は、台帳で閉じる・退ける指摘の処理を済ませた後に、下記「台帳で閉じる・退ける指摘の処理」の手順 5 で行う。
+戻り先への遷移（セッションファイルの更新を含む）は、台帳で閉じる・退ける指摘の処理を済ませた後に、下記「台帳で閉じる・退ける指摘の処理」の手順 4 で行う。
 
 **区分の指定（「区分を変える指摘を選ぶ」の場合）:**
 
@@ -1070,33 +885,21 @@ c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
      --reviewer {code-reviewer|security-reviewer}
    ```
 3. 台帳で閉じた指摘（「退ける」を除く）についてはセッションファイルの `## うまくいったアプローチ` に `[許容例外] {指摘内容} → {許容理由}` の形式で追記し `patterns` に記録する。`自律:` 付きは C-3 ステップ 3「マーカーと記録」の定義どおり対象外
-4. tier-routing 帰属 failure 記録は上記「直す指摘の処理」の規定に従う（`> **[対応予定]**` が 1 件も無ければ failure を一切記録しない）
-5. 「直す」が 1 件以上あれば、セッションファイルの `- [ ] レビュー裁定` を `- [x]` に Edit し、`現在地:` を戻り先のフェーズに合わせて接尾辞 `（レビュー差し戻し）` つきで Edit する（例: 戻り先が C なら `現在地: フェーズC 計画中（レビュー差し戻し）`）。戻り先は「単位の途中で範囲を加える」の戻り先に従う（内部遷移）。全件が台帳で閉じる・退けるになった場合は、「単位の途中で範囲を加える」の控えの確認を行う（控えがあれば同節の戻る時点に従う）。控えが無ければ下記「完了処理」へ進む
+4. 「直す」が 1 件以上あれば、セッションファイルの `- [ ] レビュー裁定` を `- [x]` に Edit し、`現在地:` を戻り先のフェーズに合わせて接尾辞 `（レビュー差し戻し）` つきで Edit する（例: 戻り先が C なら `現在地: フェーズC 計画中（レビュー差し戻し）`）。戻り先は「単位の途中で範囲を加える」の戻り先に従う（内部遷移）。全件が台帳で閉じる・退けるになった場合は、「単位の途中で範囲を加える」の控えの確認を行う（控えがあれば同節の戻る時点に従う）。控えが無ければ下記「完了処理」へ進む
 
 #### 完了処理
 
-指摘 0 件で「承認・完了」が選ばれた場合と、全指摘が台帳で閉じる・退けるになった場合に、レビューを完了する手順（どちらの完了も成功を記録する）。この手順に入る前に、「単位の途中で範囲を加える」の控えの確認を行う（控えがあれば同節の戻る時点に従う）:
+指摘 0 件で「承認・完了」が選ばれた場合と、全指摘が台帳で閉じる・退けるになった場合に、レビューを完了する手順。この手順に入る前に、「単位の途中で範囲を加える」の控えの確認を行う（控えがあれば同節の戻る時点に従う）:
 
 1. セッションファイル更新：
    - `- [ ] レビュー裁定` を `- [x]` に
    - `現在地:` を `現在地: 完了` に（自律で進めている単位でも付記は付けない。「セッションファイル運用総則」）
-2. **tier-routing 結果記録**（全件を台帳で閉じる・退ける完了も成功を記録）:
-   ```bash
-   c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-     --role developer --outcome success --gate E-1 \
-     --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値}
-   c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
-     --role developer --outcome success --gate E-2 \
-     --execution subagent --complexity {セッションファイルの tier-routing複雑度: 行の値} \
-     --final
-   ```
-3. **「引き継ぎバックログの照合」**（後述の共通ステップ）を実行してからコミットを提案する
+2. **「引き継ぎバックログの照合」**（後述の共通ステップ）を実行してからコミットを提案する
 
 **「否認・再レビューを依頼する」の場合:**
 
 フィードバックをテキストで尋ね（自由入力のため AskUserQuestion は使わない）、対象 reviewer（CR／SR／両方）は AskUserQuestion で確認する。該当ステップへ戻す。
 セッションファイルの `## 試みたが失敗したアプローチ` に教訓をルール形式で追記し `patterns` に追加する。
-**tier-routing 結果記録**: なし（否認・再レビュー依頼は記録対象外）。
 
 **裁定の判断基準:**
 
@@ -1186,7 +989,7 @@ c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py \
 
 ### 記録とその後
 
-- 範囲の追加は agent の失敗ではないので、tier-routing の failure も review-hint も記録しない（C-3・E の指摘の記録は各ステップのまま）。自律では gaps 台帳に 1 行残す
+- 範囲の追加は agent の失敗ではないので、review-hint も記録しない（C-3・E の指摘の記録は各ステップのまま）。自律では gaps 台帳に 1 行残す
 - その後は新しい plan の D → E（CR∥SR・単位全体の差分を 1 回。E-3「直すと裁いた指摘の流れと再レビューの要否」の段落を参照）
 
 ---

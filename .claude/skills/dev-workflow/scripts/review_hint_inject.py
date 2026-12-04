@@ -63,7 +63,7 @@ ALLOWED_REPORT_DIR = (Path(__file__).resolve().parents[3] / "reports").resolve()
 # パストラバーサル防御ではなく、スクリプトが別階層に移動された場合の
 # サイレント破綻を防ぐ。`assert` は `python -O` で無効化されるため
 # RuntimeError で明示的に投げる。
-# record_tier_outcome.py の _CLAUDE_DIR 検証と対称な endswith パターンを使用。
+# _CLAUDE_DIR 検証には endswith パターンを使用。
 # `os.sep + ".claude"` は Windows (`\\.claude`)・`"/.claude"` は POSIX 用の固定リテラル。
 # 両方チェックすることで OS 依存しないパス末尾検証になる。
 _parent_str = str(ALLOWED_REPORT_DIR.parent)
@@ -107,8 +107,8 @@ def _sanitize_md(s: str) -> str:
         - `` ` ``: コードブロック・インラインコード境界
         - ``\\u2028`` (LINE SEPARATOR) / ``\\u2029`` (PARAGRAPH SEPARATOR):
           Python の ``str.splitlines()`` および ECMAScript JSON.parse が行区切りとして扱う Unicode 文字。
-          Markdown レンダラー上の実害は軽微だが、record_tier_outcome.py の
-          U+2028/U+2029 エスケープとの一貫性のため対象に含める。
+          Markdown レンダラー上の実害は軽微だが、
+          行区切り文字の扱いを揃えるため対象に含める。
         - ``\\x85`` (NEXT LINE / NEL):
           Python の ``str.splitlines()`` が行区切りとして扱う Unicode 文字。
           splitlines() 互換性のため対象に含める。

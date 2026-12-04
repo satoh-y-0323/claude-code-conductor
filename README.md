@@ -169,8 +169,7 @@ C3 のスラッシュコマンドはすべてスキル（`skills/{name}/SKILL.md
 | `c3 recall search "<query>"` または `c3 recall "<query>"` | `.claude/memory/sessions/` 等から類似チャンクを意味検索 |
 | `c3 recall rebuild [--force]` | numpy ベクトル検索インデックスを再構築（初回は fastembed が ~220MB のモデルを取得） |
 | `c3 recall stats` | チャンク数・モデル名・最終 rebuild 日時を表示 |
-| `c3 tier stats` | tier-routing（複雑度に応じた Tier 自動ルーティング）の学習データ・Tier 別コスト・現在の routing パラメータ（λ/ε/escalation・v2.27.0〜）を表形式で表示（`--json` で機械可読出力・`--recent N` で直近 outcome 件数指定）。ルーティング挙動は環境変数 `C3_TIER_COST_LAMBDA`（cost-weighted の重み・`0 ≤ λ ≤ 5`・v2.26.0〜、上限拡張 v2.27.0）/ `C3_TIER_EPSILON` / `C3_ESCALATION_THRESHOLD` で調整可（[CLI リファレンス](https://satoh-y-0323.github.io/claude-code-conductor/cli-reference/)参照） |
-| `c3 metrics` | P4 効果の総括メトリクス。レビュー指摘の事前検出実績（fixed/accepted 判断記録）・差し戻しの傾向と帰属・手戻りコスト概況を read-only で表示（`--json` で機械可読出力・`--since YYYY-MM-DD` / `--months N`（既定12）/ `--examples N`（既定5）でフィルタ）。詳細は [CLI リファレンス](https://satoh-y-0323.github.io/claude-code-conductor/cli-reference/)参照 |
+| `c3 metrics` | P4 効果の総括メトリクス。レビュー指摘の事前検出実績（fixed/accepted 判断記録）と Agent 別コスト（agent_type ごとの runs・合計 USD・トークン 4 種）を read-only で表示（`--json` で機械可読出力・`--since YYYY-MM-DD` / `--examples N`（既定5）でフィルタ）。詳細は [CLI リファレンス](https://satoh-y-0323.github.io/claude-code-conductor/cli-reference/)参照 |
 
 ### 基本的な使い方
 
@@ -210,9 +209,9 @@ C3 のスラッシュコマンドはすべてスキル（`skills/{name}/SKILL.md
 
 インタラクティブな対話が必要なエージェント（interviewer・architect・planner）は親 Claude がペルソナを採用して動作します。実装・検証系エージェントはサブエージェントとして起動されます。
 
-> **model 列は既定値です。** developer / wt_developer / refactorer / wt_refactorer は tier-routing（タスク複雑度に応じた Haiku/Sonnet/Opus の自動選択・Thompson Sampling）の hook が起動時に model を自動適用するため、実際の使用 model は複雑度と学習データに応じて変わります。v2.54.0 からは tester / wt_tester も **Red フェーズ（起動プロンプト 1 行目の `C3_TASK_ID: test-` マーカー付き起動）に限り**自動適用の対象です（テスト合否を判定する確認フェーズ D-3/D-5・confirm- タスクは対象外・既定の sonnet のまま）。
+> **model 列は各 agent 定義（フロントマター）に書かれた既定値です。**
 
-refactorer は Green の後に振る舞いを変えずに整理する担当で、tier-routing の推奨 Tier を自動適用します。`writes` の外に共通化の候補を見つけたときは申告し、親 Claude が同じ単位に範囲を加えます。
+refactorer は Green の後に振る舞いを変えずに整理する担当です。`writes` の外に共通化の候補を見つけたときは申告し、親 Claude が同じ単位に範囲を加えます。
 
 ---
 
@@ -315,7 +314,7 @@ Copy-Item -Recurse claude-code-conductor\.claude your-project\
 
 ### git 管理の方針（何を載せて、何を載せないか）
 
-C3 は使いながら育てるフレームワークで、育った結果（各 agent の判断基準・レポート・セッション記録・tier-routing の学習）は `.claude/` の実行時生成領域に溜まります。**載せなければ、その資産は最初に動かした人のマシンにしか残りません。** そのため C3 の推奨は「載せない理由があるもの以外は git 管理する」です。
+C3 は使いながら育てるフレームワークで、育った結果（各 agent の判断基準・レポート・セッション記録・review-hint の判断記録）は `.claude/` の実行時生成領域に溜まります。**載せなければ、その資産は最初に動かした人のマシンにしか残りません。** そのため C3 の推奨は「載せない理由があるもの以外は git 管理する」です。
 
 `c3 init` は下記の内容で `.claude/.gitignore` を配置します。**プロジェクトルートの `.gitignore` は変更しません。**
 
@@ -330,7 +329,6 @@ state/*.bak
 # (b) セッション一時（setup_done.flag は「/setup 実行済み」の状態なので除外しない）
 state/*.flag
 !state/setup_done.flag
-state/tier_selection.json
 state/*.lock
 state/*-wal
 state/*-shm
@@ -350,7 +348,7 @@ settings.local.json
 | `agent-memory/` | 各 agent が蓄積した判断基準。とりわけ reviewer の `[許容例外]`（この指摘はこのプロジェクトでは許容する、というユーザー判断）は、載せて初めてチーム全員の reviewer が同じ判断を再現できる |
 | `reports/` | 各変更の記録。PR で「レポート＋実差分」を並べて読める |
 | `memory/` | セッション記録（現在地・残タスク・学習パターン）。次に触る人が前回の文脈から再開できる |
-| `state/c3.db` | tier-routing の学習と review-hint の判断記録 |
+| `state/c3.db` | review-hint の判断記録 |
 
 > **public リポジトリでの注意**: security-reviewer の `agent-memory/` と `security-review-report-*.md` には「この脅威は許容する・理由は〜」が蓄積されます。public では「既知の弱点とそれを見逃している理由の一覧」を公開することになるため、公開プロジェクトではこの 2 つの除外を検討してください。
 
@@ -510,15 +508,6 @@ Questions and feedback in English are also welcome.
 | [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | Apache-2.0 | 多言語 embedding モデル（384 次元・約 220MB・約 50 言語対応） |
 
 C3 本体は MIT のままです。業務アプリへの再配布時はこれらの LICENSE / NOTICE を同梱してください。
-
-### `c3 recall` 自動コンテキスト注入（α 案）
-
-v2.10.0 から `UserPromptSubmit` フック `.claude/hooks/recall_inject.py` が、毎プロンプトで `c3 recall search` を裏で実行し、類似情報の上位 3 件を親 Claude のコンテキストに追加します。前置きで「現タスクと無関係なら無視してください」と明示し、最終的な採否は LLM 側の判断に委ねる設計です（α 案）。
-
-- 短い prompt / スラッシュコマンド / `@mention` / index 未構築の場合は silent no-op
-- 環境変数 `C3_RECALL_HOOK_DISABLE=1` で完全停止可
-- 注入対象は score 0.4 以上の上位 3 件のみ（CLI の既定 `--min-score 0.3` より厳格に絞る）
-- インデックスが古い（ソース mtime > index mtime）と判定したら、注入テキストの冒頭に「AskUserQuestion で `今すぐ rebuild / 後で / 無視` を確認してください」ガイダンスを付加。親 Claude が読んで AskUserQuestion を発火し、ユーザー選択に応じて Bash で `c3 recall rebuild` を実行する
 
 オフライン環境やプロキシ越しに利用する場合、初回 `c3 recall rebuild` 時のモデルダウンロードは `FASTEMBED_CACHE_PATH` 環境変数を社内ミラー / NAS パスに向けることで回避できます。
 

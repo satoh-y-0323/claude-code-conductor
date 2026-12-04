@@ -62,7 +62,6 @@ def _load_hook_module(name: str = "review_hint_inject") -> types.ModuleType:
     fresh なモジュールを返す（sys.modules には自動登録されない）。
     引数 `name` はモジュールの `__name__` 属性として使われ、テスト間で衝突しない
     一意な名前を渡せばロガーや内部 ID の重複を避けられる。
-    test_record_tier_outcome.py の同名関数とシグネチャ統一。
     """
     spec = importlib.util.spec_from_file_location(name, HOOK_PATH)
     assert spec is not None and spec.loader is not None

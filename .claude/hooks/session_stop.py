@@ -9,6 +9,7 @@ settings.json の Stop hook 配列に複数本登録するのではなく、本�
 責務:
   Phase 1: stop.run(payload) — セッションファイル更新 + パターン信頼度
   Phase 2: consolidate_memory.run_sync(today) — 集約・promotion 候補・archive
+  Phase 3: usage_ingester.ingest_session — セッションログからコスト集計データを取り込む
 
 各フェーズは独立して try/except でラップし、片方が失敗しても他方を実行する。
 失敗してもセッションは止めない（exit 0）。
@@ -105,13 +106,6 @@ def main() -> int:
                 ingest_session(session_id=session_id, project_dir=project_dir)
     except Exception as e:
         print(f"[session_stop:usage_ingester] failed: {type(e).__name__}", file=sys.stderr)
-
-    # Phase 4: tier_gap_check — 起動ログ vs outcome 記録の欠落検針（警告のみ・副作用なし）
-    try:
-        gap_module = _load_module("tier_gap_check")
-        gap_module.run(payload)
-    except Exception as e:
-        print(f"[session_stop:tier_gap_check] failed: {type(e).__name__}", file=sys.stderr)
 
     return 0
 

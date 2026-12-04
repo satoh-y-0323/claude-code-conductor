@@ -101,7 +101,6 @@ DESIGN_REVIEW_COUNT_CHECK_ARG = _HOOK_DIR_PREFIX + "design_review_count_check.py
 PRE_TOOL_ARG = _HOOK_DIR_PREFIX + "pre_tool.py"
 WORKTREE_GUARD_ARG = _HOOK_DIR_PREFIX + "worktree_guard.py"
 CHECK_AGENT_INVOCATION_ARG = _HOOK_DIR_PREFIX + "check_agent_invocation.py"
-TIER_AUTOAPPLY_ARG = _HOOK_DIR_PREFIX + "tier_autoapply.py"
 POST_TOOL_ARG = _HOOK_DIR_PREFIX + "post_tool.py"
 PLANNER_CHECK_ARG = _HOOK_DIR_PREFIX + "planner_check.py"
 
@@ -460,7 +459,6 @@ class TestExistingRegistrationsUnchanged:
         hooks = _matcher_hooks(settings, "PreToolUse", "Agent")
         args = _all_args(hooks)
         assert CHECK_AGENT_INVOCATION_ARG in args
-        assert TIER_AUTOAPPLY_ARG in args
 
     def test_posttooluse_write_existing_hooks_still_present(self) -> None:
         settings = _load_settings()
@@ -482,7 +480,6 @@ class TestExistingRegistrationsUnchanged:
 # ---------------------------------------------------------------------------
 
 _ONFAILURE_BLOCK = "block"
-_ONFAILURE_NON_TARGET = "non_target"
 
 # 閉じた分類表（SSOT・ADR-1）。キー = (PreToolUse の matcher, スクリプト名)。
 # 値 = (分類, 理由)。PreToolUse に hook を追加したら必ずここへ分類を追加する。
@@ -497,10 +494,6 @@ _ONFAILURE_CLASSIFICATION: dict[tuple[str, str], tuple[str, str]] = {
         _ONFAILURE_BLOCK,
         "reviewer の worktree 禁止（R5）の境界",
     ),
-    ("Agent", "tier_autoapply.py"): (
-        _ONFAILURE_NON_TARGET,
-        "利便用・全例外を exit 0 で握る設計（失敗を block に倒す理由が無い）",
-    ),
 }
 
 # PreToolUse の各 matcher 配列の hook の並び順（変更前のスナップショット・ADR-3 性質 4）。
@@ -508,7 +501,7 @@ _EXPECTED_PRETOOLUSE_ORDER: dict[str, list[str]] = {
     "Bash": ["pre_tool.py"],
     "Write": ["worktree_guard.py", "patterns_guard.py", "report_path_guard.py"],
     "Edit": ["worktree_guard.py", "patterns_guard.py"],
-    "Agent": ["check_agent_invocation.py", "tier_autoapply.py"],
+    "Agent": ["check_agent_invocation.py"],
 }
 
 _BLOCK_ENTRY_KEYS = frozenset({"type", "command", "args", "onFailure"})
@@ -761,7 +754,8 @@ def _mut_wrong_value(s: dict) -> None:
 
 
 def _mut_misapply_non_target(s: dict) -> None:
-    _pre_hooks(s, "Agent")[1]["onFailure"] = "block"
+    # PreToolUse の非 block 対象（分類表に無い hook）へ block を誤付与する
+    _pre_hooks(s, "Bash").append(_hook("non_target_example.py", block=True))
 
 
 def _mut_misapply_other_event(s: dict) -> None:

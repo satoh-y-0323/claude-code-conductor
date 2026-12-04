@@ -297,7 +297,7 @@ class TestKnownRelations:
         assert ".claude/hooks/session_start.py" in targets
 
     def test_session_stop_importlib_loads_produce_py_importlib_edges(self, repo_graph):
-        """行 2: `session_stop.py` の importlib → 4 モジュール（`py_importlib`）.
+        """行 2: `session_stop.py` の importlib → 3 モジュール（`py_importlib`）.
 
         `.dev/pivot-20260805.md` §9 の実測（80/87/97/111 行）を「関係が出るか」に
         読み替えたもの。実測値は再測定しない。
@@ -306,7 +306,6 @@ class TestKnownRelations:
             ".claude/hooks/stop.py",
             ".claude/hooks/consolidate_memory.py",
             ".claude/hooks/session_utils.py",
-            ".claude/hooks/tier_gap_check.py",
         }
         got = _targets(repo_graph, "py_importlib", ".claude/hooks/session_stop.py")
         missing = sorted(expected - got)
@@ -367,7 +366,6 @@ class TestKnownRelations:
                 "cli_plan",
                 "cli_recall",
                 "cli_run",
-                "cli_tier",
                 "cli_update",
             )
         }
@@ -470,9 +468,9 @@ class TestOtherRelationsInTheRealRepo:
 
     def test_py_sql_table_edge_and_node_exist(self, repo_graph):
         """SQL 中のテーブル名が `sqltable:<name>` ノードへの辺になること（§3）."""
-        hits = _links(repo_graph, relation="py_sql_table", target="sqltable:agent_outcomes")
-        assert len(hits) >= 1, "py_sql_table edge to sqltable:agent_outcomes is missing"
-        assert "sqltable:agent_outcomes" in _node_ids(repo_graph)
+        hits = _links(repo_graph, relation="py_sql_table", target="sqltable:review_decisions")
+        assert len(hits) >= 1, "py_sql_table edge to sqltable:review_decisions is missing"
+        assert "sqltable:review_decisions" in _node_ids(repo_graph)
 
 
 # ===========================================================================

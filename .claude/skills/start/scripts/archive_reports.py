@@ -260,7 +260,7 @@ def _move_one(src: Path, archive_dir: Path) -> Path:
     if dst is None or fd < 0:
         # 【改訂 4・SR-V-001】候補は有限（`MAX_CANDIDATE_NAMES` 件）。枯渇はこの 1 件の失敗。
         # `assert` は `python -O` で無効化されるため `RuntimeError` で明示的に投げる
-        # （`record_agent_outcome.py` / `review_hint_inject.py` と同じ理由）。
+        # （`review_hint_inject.py` と同じ理由）。
         raise RuntimeError(
             f"移動先の候補が上限 {MAX_CANDIDATE_NAMES} 件で尽きた: {_safe(src.name)}"
         )

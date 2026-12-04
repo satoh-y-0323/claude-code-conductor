@@ -58,7 +58,7 @@ USAGE = "usage: session_guard.py {mark|check|setup-mark}"
 # ---------------------------------------------------------------------------
 
 def _project_root() -> str:
-    """CLAUDE_PROJECT_DIR があればそれ、無ければ cwd。resolve() で `..` を展開し絶対パスを保証する（SR M-1・recall_inject.py と整合）。
+    """CLAUDE_PROJECT_DIR があればそれ、無ければ cwd。resolve() で `..` を展開し絶対パスを保証する（SR M-1）。
 
     CLAUDE_PROJECT_DIR はハーネス信頼値・パス構成要素はハードコードのため実害は薄いが、
     整合性・防御として resolve() を適用する。

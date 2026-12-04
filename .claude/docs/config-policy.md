@@ -57,7 +57,7 @@ src/c3/migrations/                     SQLite schema migration SQL ファイル�
 > | 対象 | 理由 |
 > |---|---|
 > | `state/recall.hnsw` / `state/recall_meta.json`（+ `.bak`） | **元データから再生成可能**。実測 63MB あり履歴を無用に太らせる |
-> | `state/*.flag` / `state/tier_selection.json` | hook が動的生成する**セッション一時**ファイル |
+> | `state/*.flag` | hook が動的生成する**セッション一時**ファイル |
 > | `logs/` / `worktrees/` | 実行ログ・並列実行の一時領域 |
 >
 > > **既存プロジェクトへの移行（重要）**: **`.gitignore` は「既に tracked のファイル」には効かない。**
@@ -87,8 +87,8 @@ src/c3/migrations/                     SQLite schema migration SQL ファイル�
 > | `agent-memory/` | 各 agent が蓄積した判断基準。とりわけ reviewer の `[許容例外]`（この指摘はこのプロジェクトでは許容する、というユーザー判断の記録）は、コミットして初めてチーム全員の reviewer が同じ判断を再現できる |
 > | `reports/` | 個々の変更の記録。PR レビュー時に「レポート＋実差分」を並べて読め、レビュアーが変更の意図まで追える（実運用で有効性を確認済み） |
 > | `memory/` | セッション記録（現在地・残タスク・うまくいったアプローチ）と学習パターン。次に触る人が前回の文脈から再開できる |
-> | `state/c3.db` | tier-routing の学習データと review-hint の判断記録（許容例外・是正履歴）。載せないと「このプロジェクトではこの指摘を許容する」という合意が記録した個人に閉じる |
-> | `state/security_audit_exceptions.json` / `state/tier_autoapply.jsonl` | 許容例外の設定と tier 適用ログ |
+> | `state/c3.db` | review-hint の判断記録（許容例外・是正履歴）。載せないと「このプロジェクトではこの指摘を許容する」という合意が記録した個人に閉じる |
+> | `state/security_audit_exceptions.json` | 許容例外の設定 |
 >
 > agent-memory は Claude Code の `memory: project` スコープの実体で、公式仕様でも「バージョン管理で
 > 共有可能」な領域として設計されている（共有したくないものは `user` / `local` スコープに置く）。

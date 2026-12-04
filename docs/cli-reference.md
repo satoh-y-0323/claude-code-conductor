@@ -157,67 +157,29 @@ c3 recall stats [--json]            # チャンク数・モデル名・最終 re
 
 初回 `c3 recall rebuild` 時に fastembed がモデル（~220MB）を `~/.cache/fastembed/` にダウンロードする。オフライン環境では `FASTEMBED_CACHE_PATH` を社内ミラーに向ける。
 
-検索時、元データソースの mtime が index ファイルより新しい場合は stderr に `[recall] WARN: index is older ...` を出力。`UserPromptSubmit` hook が起動された場合は親 Claude に AskUserQuestion で rebuild 確認を促す指示が注入される。
+検索時、元データソースの mtime が index ファイルより新しい場合は stderr に `[recall] WARN: index is older ...` を出力する。
 
 `/recall` Skill を Claude Code から呼び出すと同等の検索を LLM 自律で実行できる。
 
-## `c3 tier stats` — Tier ルーティング統計
-
-tier-routing の効果計測用 CLI。`.claude/state/c3.db` の `agent_outcomes` / `agent_cost_runs` を可視化。
-
-```bash
-c3 tier stats                 # 累積 + 直近 outcome + コストを表形式表示
-c3 tier stats --json          # JSON 出力
-c3 tier stats --recent N      # 直近 outcome の表示件数（デフォルト 10）
-c3 tier stats --role ROLE     # role で絞り込み（interviewer/architect/planner/developer/tester）
-```
-
-`--role` に上記以外の値を渡すと有効値一覧を stderr に表示して exit 1 になる。
-
-表示内容:
-
-- **学習データ収集状況**（X / 30 試行 + uniform/thompson モード）
-- **Tier 別累積**（complexity × tier × alpha / beta / trials / 期待成功率）
-- **直近 outcome 履歴**（時系列降順、success/failure ラベル）
-- **Agent 別コスト集計**（agent_cost_runs・agent_type 別の runs / USD / トークン内訳。v2.21.0〜）
-- **Tier 別コストレート**（complexity × tier の USD/MTok レート。model 一致集計。v2.24.0〜）
-- **routing パラメータ**（現在有効な λ / ε / escalation threshold を環境変数名つきで表示。v2.27.0〜）
-
-学習データは dev-workflow フェーズ E（最終承認時）の `record_agent_outcome.py` でのみ記録されます。直接指示作業ではデータが溜まりません（設計通り）。コストデータは session 終了時に `session_stop.py` のセッションログ ingester（v2.21.0〜）が自動集計します。
-
-### Tier ルーティングのチューニング（環境変数）
-
-tier-routing の挙動は以下の環境変数で調整できます。**すべて未設定の場合は安定動作する既定値**で動き、設定は任意です（不正値は警告を出して既定値にフォールバック）。
-
-| 環境変数 | 既定 | 範囲 | 役割 |
-|---|---|---|---|
-| `C3_TIER_COST_LAMBDA` | 未設定（cost-aware tie-break のみ） | `0 ≤ λ ≤ 5`（v2.27.0〜・v2.26.0 は `≤ 1`） | **cost-weighted Thompson の重み係数（v2.26.0〜）**。`λ>0` で全 tier の `score = 成功率サンプル − λ × 正規化コスト` を比較し、成功率とコストをトレードオフして選択。`λ=0` 明示でコスト無視（純 Thompson）。`λ>1` でコストを成功率より強く効かせられる（v2.27.0 で上限を 5 に拡張）。**未設定時は v2.25.0 と同じ「成功率が拮抗した群でのみ低コストを選ぶ」挙動**。 |
-| `C3_TIER_EPSILON` | `0.05` | `0 < x ≤ 1` | tie-break の拮抗判定閾値（v2.25.0〜）。最大サンプルからこの差以内の Tier を「拮抗」とみなす。 |
-| `C3_ESCALATION_THRESHOLD` | `0.5` | `0 < x ≤ 1` | failure-rate がこの値以上で 1 段上位 Tier へ昇格する閾値（v2.26.0〜）。 |
-
-`λ` を大きくするほど安価な Tier が選ばれやすくなり（成功率を犠牲にしうる）、小さいほど成功率優先になります。cost-weighted 発動時は `tier_selection.json` と親 Claude 注入コンテキストに `cost_weighted` / `cost_lambda` が記録されます。
-
 ## `c3 metrics` — P4 効果の総括メトリクス
 
-レビュー指摘の判断記録（`review_decisions`）・差し戻し実績（`agent_outcomes`）・コスト記録（`agent_cost_runs`）を read-only で集計し、事前検出実績・差し戻しの傾向と帰属・手戻りコスト概況の 3 セクションで表示する。
+レビュー指摘の判断記録（`review_decisions`）とコスト記録（`agent_cost_runs`）を read-only で集計し、事前検出実績・Agent 別コストの 2 セクションで表示する。
 
 ```bash
-c3 metrics                          # 3 セクション構成の人間向け出力
+c3 metrics                          # 2 セクション構成の人間向け出力
 c3 metrics --json                   # 機械可読 JSON 出力
 c3 metrics --since YYYY-MM-DD       # 全セクション共通の下限日付フィルタ
-c3 metrics --months N               # 差し戻し傾向（月次）の表示バケット数上限（デフォルト 12・上限 120）
 c3 metrics --examples N             # 事前検出実例の表示件数上限（デフォルト 5）
 ```
 
-入力検証: `--months` は 1〜120（上限は DoS 耐性のための頭打ち）、`--examples` は 1 以上、`--since` は `YYYY-MM-DD` 書式。範囲外・書式不正はエラーメッセージを stderr に表示して **exit 1** になる。
+入力検証: `--examples` は 1 以上、`--since` は `YYYY-MM-DD` 書式。範囲外・書式不正はエラーメッセージを stderr に表示して **exit 1** になる。DB の読み取りで想定外の例外が起きた場合も **exit 1** になる。
 
 表示内容:
 
 - **[1] 事前検出実績**: `fixed` かつ Medium 以上の判断記録件数（headline）・reviewer × severity × decision マトリクス・直近の実例。severity 未記録（unknown）の fixed 件数も別掲する（headline は severity 記録済みの下限値）。
-- **[2] 差し戻しの傾向と帰属**: 差し戻し件数の月次推移（暦月ゼロ埋め）・fix-cycle 近似分布・帰属 role 分布（レビュー差し戻し `[E-1/E-2/C-3]` / 開発内 `[D-3/D-5]` / その他 `other`）。
-- **[3] 手戻りコスト概況**: 差し戻しありセッションの合計コスト（USD）と全体比（`overall_ratio` は常に 1.0 以下）。session 粒度の近似であることを注記に明記する。
+- **[2] Agent 別コスト**: `agent_cost_runs` を agent_type 別に集計した runs・合計 USD・トークン 4 種（行数に上限は無い）。`--since` は [1]・[2] の両方に効く。コストデータは session 終了時に `session_stop.py` のセッションログ ingester が自動集計する。
 
-`data_available` はセクション別（`prevented_detection` / `rework` / `rework_cost`）に判定され、判断記録が未蓄積の場合は `[1]` のみ「収集中（forward-only）」表示になる（`[2]`/`[3]` は独立に表示）。
+`--json` は `prevented_detection` と `agent_cost`（`data_available` と `rows`）を持つ。`data_available` はセクション別に判定され、判断記録が未蓄積の場合は `[1]` のみ「収集中（forward-only）」表示になる（`[2]` は独立に表示）。
 
 **severity 供給経路の注記**: severity 語彙は `critical`/`high`/`medium`/`low` の 4 段階だが、`critical` を供給し得るのは **security-reviewer のみ**（code-reviewer / design-critic は `high`/`medium`/`low` の 3 段階までしか供給しない）。したがって headline の `critical` 内訳が 0 のままでも異常ではなく、security-reviewer が critical 指摘を記録した場合にのみ非 0 になる。
 
@@ -227,10 +189,10 @@ c3 metrics --examples N             # 事前検出実例の表示件数上限（
 
 | 環境変数 | 役割 |
 |---|---|
-| `C3_DB_PATH` | `.claude/state/c3.db` のパスを上書きする（`c3 tier stats` / `c3 metrics` など DB を読む全コマンドが参照）。指定パスにファイルが無い場合は警告を出して通常探索（カレントディレクトリからの上方探索）へフォールバック |
+| `C3_DB_PATH` | `.claude/state/c3.db` のパスを上書きする（`c3 metrics` など DB を読む全コマンドが参照）。指定パスにファイルが無い場合は警告を出して通常探索（カレントディレクトリからの上方探索）へフォールバック |
 | `NO_COLOR` | 設定すると ANSI 色付き出力を抑止する（[no-color.org](https://no-color.org/) 準拠）。stdout が TTY でない場合も色は付かない |
 
-このほか、tier-routing のチューニング用環境変数は `c3 tier stats` の節（Tier ルーティングのチューニング）、recall のモデルキャッシュ（`FASTEMBED_CACHE_PATH`）は `c3 recall` の節を参照。
+このほか、recall のモデルキャッシュ（`FASTEMBED_CACHE_PATH`）は `c3 recall` の節を参照。
 
 ## CLI で扱われない項目
 

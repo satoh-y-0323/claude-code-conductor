@@ -53,8 +53,7 @@ C3 は **役割を分離**し、**フェーズに沿った承認フロー**を�
 - **並列実行 (parallel-agents skill)**: plan-report を親 Claude の Agent ツール並列起動 + 公式 `isolation: "worktree"` で並列実行
 - **パターン昇格システム**: 観測されたパターンを信用度スコアで管理し、`rules/promoted/` または `skills/promoted-*/` に自動昇格
 - **メモリ集約 (memory-consolidation)**: 直近 7 日のドメイン知見を自動的に次セッションのコンテキストに注入
-- **Tier 自動ルーティング (tier-routing)**: タスク複雑度に応じた Haiku/Sonnet/Opus の動的選択（Thompson Sampling）。対象は developer / wt_developer / refactorer / wt_refactorer と、v2.54.0 以降の tester / wt_tester（Red フェーズ限定・確認フェーズは対象外）
-- **意味検索 recall (v2.10.0+)**: `.claude/memory/sessions/`・`.claude/agent-memory/`・`.claude/reports/archive/`・`.claude/memory/patterns.json` から類似情報を numpy ベクトル検索 + 多言語 embedding (`paraphrase-multilingual-MiniLM-L12-v2`) で意味検索。`UserPromptSubmit` hook で親 Claude のコンテキストに「現タスクと無関係なら無視」前置き付きで自動注入
+- **意味検索 recall (v2.10.0+)**: `.claude/memory/sessions/`・`.claude/agent-memory/`・`.claude/reports/archive/`・`.claude/memory/patterns.json` から類似情報を numpy ベクトル検索 + 多言語 embedding (`paraphrase-multilingual-MiniLM-L12-v2`) で意味検索（`c3 recall` / `/recall`）
 
 ## 次に読むページ
 

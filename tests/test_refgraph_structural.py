@@ -227,14 +227,13 @@ class TestKnownRelationsWithPremiseChecks:
         )
         assert len(hits) >= 1, "settings_hook edge to session_start.py is missing"
 
-    def test_row2_session_stop_importlib_to_four_modules(self, repo_root, repo_graph):
-        """行 2: `session_stop.py` の importlib → 4 モジュール（`py_importlib`）."""
+    def test_row2_session_stop_importlib_to_three_modules(self, repo_root, repo_graph):
+        """行 2: `session_stop.py` の importlib → 3 モジュール（`py_importlib`）."""
         text = (repo_root / ".claude" / "hooks" / "session_stop.py").read_text(encoding="utf-8")
         expected_calls = (
             '_load_module("stop")',
             '_load_module("consolidate_memory")',
             '_load_module("session_utils")',
-            '_load_module("tier_gap_check")',
         )
         missing_calls = [call for call in expected_calls if call not in text]
         assert missing_calls == [], f"premise gone: session_stop.py から消えた呼び出し {missing_calls}"
@@ -243,7 +242,6 @@ class TestKnownRelationsWithPremiseChecks:
             ".claude/hooks/stop.py",
             ".claude/hooks/consolidate_memory.py",
             ".claude/hooks/session_utils.py",
-            ".claude/hooks/tier_gap_check.py",
         }
         got = {
             link.target
@@ -326,7 +324,6 @@ class TestKnownRelationsWithPremiseChecks:
                 "cli_plan",
                 "cli_recall",
                 "cli_run",
-                "cli_tier",
                 "cli_update",
             )
         }

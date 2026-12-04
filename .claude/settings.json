@@ -10,7 +10,6 @@
       "Bash(c3 run .claude/skills/dev-workflow/scripts/detect_execution_verification.py*)",
       "Bash(c3 run .claude/skills/dev-workflow/scripts/review_hint_inject.py*)",
       "Bash(c3 run .claude/skills/dev-workflow/scripts/record_review_decision.py*)",
-      "Bash(c3 run .claude/skills/dev-workflow/scripts/record_agent_outcome.py*)",
       "Bash(c3 run .claude/skills/init-session/scripts/session_guard.py*)",
       "Bash(c3 run .claude/skills/start/scripts/archive_reports.py)",
       "Bash(c3 run .claude/skills/start/scripts/archive_reports.py --phase *)",
@@ -123,11 +122,6 @@
             "command": "c3",
             "args": ["run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check_agent_invocation.py"],
             "onFailure": "block"
-          },
-          {
-            "type": "command",
-            "command": "c3",
-            "args": ["run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/tier_autoapply.py"]
           }
         ]
       }
@@ -175,23 +169,6 @@
             "type": "command",
             "command": "c3",
             "args": ["run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/design_review_count_check.py"]
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "c3",
-            "args": ["run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/select_tier.py"]
-          },
-          {
-            "type": "command",
-            "command": "c3",
-            "args": ["run", "${CLAUDE_PROJECT_DIR}/.claude/hooks/recall_inject.py"]
           }
         ]
       }

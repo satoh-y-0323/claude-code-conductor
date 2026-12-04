@@ -284,7 +284,7 @@ Claude Code のイベントに対してフックを登録する。マッチし�
 | `report_path_guard.py` | `Write` |
 | `check_agent_invocation.py` | `Agent` |
 
-(ii) **判断基準**: 安全境界（破壊的コマンド・secret・書き込み先・reviewer の起動条件などの関所）の PreToolUse hook に付ける。hook 自体が失敗したときに関所を素通りさせないため。利便用の hook（例: `tier_autoapply.py`）や、失敗時に全操作を止めてしまう hook（UserPromptSubmit 系など）には付けない。PostToolUse は実行後のため、Stop 系は効果が無いため付けない。対象外の hook には `"continue"` も書かず、キー自体を省略する。
+(ii) **判断基準**: 安全境界（破壊的コマンド・secret・書き込み先・reviewer の起動条件などの関所）の PreToolUse hook に付ける。hook 自体が失敗したときに関所を素通りさせないため。利便用の hook（例: `post_tool.py`）や、失敗時に全操作を止めてしまう hook（UserPromptSubmit 系など）には付けない。PostToolUse は実行後のため、Stop 系は効果が無いため付けない。対象外の hook には `"continue"` も書かず、キー自体を省略する。
 
 (ii-a) **onFailure が拾う範囲**: 拾うのは hook 自体の失敗（起動不能・0 と 2 以外の終了コード・タイムアウト・不正な JSON 出力）である。hook が意図して exit 0 で通す入力（stdin の JSON の解析失敗など）は失敗ではないため対象外で、そのまま通過する。
 

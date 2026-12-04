@@ -34,7 +34,6 @@ state/*.bak
 # 除外しない（新しく参加した人が setup 未実施と誤判定されるのを防ぐ）。
 state/*.flag
 !state/setup_done.flag
-state/tier_selection.json
 state/*.lock
 
 # フェーズ E-0（実行検証判定）が tester へ渡す対象ファイル一覧。1 回の E-0 実行限りの
@@ -62,13 +61,12 @@ settings.local.json
 # =============================================================================
 # 意図的に tracked にしているもの（ここで除外しない）
 #
-#   state/c3.db                          tier-routing の学習と review-hint の判断記録
+#   state/c3.db                          review-hint の判断記録
 #                                        （許容例外・是正履歴）。載せないと「この
 #                                        プロジェクトではこの指摘を許容する」という
 #                                        合意が、記録した個人に閉じる
 #   state/setup_done.flag                /setup 実行済みマーカー
 #   state/security_audit_exceptions.json 許容例外の設定
-#   state/tier_autoapply.jsonl           tier 適用ログ
 #   agent-memory/                        各 agent が蓄積した判断基準
 #   reports/                             PR で「レポート＋実差分」を並べて読める
 #   memory/                              セッション記録・学習パターン

@@ -71,3 +71,15 @@ def test_rewrite_does_not_swallow_query_that_looks_like_command() -> None:
         "search",
         "searchable",
     ]
+
+
+def test_tier_subcommand_no_longer_exists(capsys) -> None:
+    """tier-routing 撤去: `c3 tier` は argparse の invalid choice（exit 2）になる。"""
+    import pytest
+
+    from c3.cli import main
+
+    with pytest.raises(SystemExit) as ei:
+        main(["tier"])
+    assert ei.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err

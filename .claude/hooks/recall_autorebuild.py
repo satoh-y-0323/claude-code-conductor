@@ -49,7 +49,7 @@ _LOCK_TTL = 600
 # immediately after the worker timeout fires, preventing a stuck lock state.
 _WORKER_TIMEOUT = 600
 
-# Stale source globs — keep in sync with recall_inject._STALE_SOURCE_GLOBS.
+# Stale source globs.
 # CR-L-02: these must mirror c3.recall_index.collect_sources source kinds.
 _STALE_SOURCE_GLOBS = (
     (Path(".claude") / "memory" / "sessions", "*.tmp"),
@@ -73,11 +73,8 @@ def find_repo_root() -> Path | None:
 
     When CLAUDE_PROJECT_DIR is not set, searches from cwd upward.
 
-    Note: this intentionally differs from ``recall_inject.find_repo_root``.
-    ``recall_inject`` always walks upward from cwd regardless of
-    CLAUDE_PROJECT_DIR; this hook skips ancestor traversal when the env var
-    is set to avoid false positives in hook context (temp-dir invocations).
-    Cross-reference: .claude/hooks/recall_inject.py ``find_repo_root``.
+    Note: when CLAUDE_PROJECT_DIR is set, this hook skips ancestor traversal
+    to avoid false positives in hook context (temp-dir invocations).
     """
     env_dir = os.getenv("CLAUDE_PROJECT_DIR")
     if env_dir:
@@ -108,8 +105,7 @@ def index_exists(repo_root: Path) -> bool:
     this hook's purpose is to trigger a rebuild when the index is stale.
     If the index file is present (even without a metadata sidecar),
     the stale check in ``index_is_stale_fast`` is meaningful and we should
-    proceed.  ``recall_inject`` checks both files because it needs a valid
-    meta to run a search; we do not run a search here.
+    proceed.  We do not run a search here, so no valid meta is required.
     """
     index = repo_root / ".claude" / "state" / "recall.hnsw"
     return index.exists()
@@ -121,9 +117,8 @@ def index_is_stale_fast(repo_root: Path) -> bool:
     Uses only stat() calls — never reads file contents — to stay fast
     enough for every-Stop invocation (ADR-1).
 
-    Stale source globs are kept in sync with recall_inject._STALE_SOURCE_GLOBS
-    (CR-L-02: mirror c3.recall_index.collect_sources when adding/removing
-    source kinds).
+    Stale source globs mirror c3.recall_index.collect_sources
+    (CR-L-02: update both when adding/removing source kinds).
 
     Symlinks are skipped to avoid reading mtime of files outside the
     C3 source tree.
@@ -146,8 +141,8 @@ def index_is_stale_fast(repo_root: Path) -> bool:
             continue
         for path in absolute.rglob(pattern):
             # Skip symlinks (Cycle2-L-1 guard), non-files, and .gitkeep
-            # (parity with recall_inject.index_is_stale: .gitkeep files are
-            # placeholder markers, not actual recall source content).
+            # (.gitkeep files are placeholder markers, not actual recall
+            # source content).
             if path.is_symlink() or not path.is_file() or path.name == ".gitkeep":
                 continue
             try:

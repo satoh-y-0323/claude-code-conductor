@@ -413,15 +413,10 @@ def find_db_connect_violations(path: Path) -> list[tuple[int, int, str, str]]:
 # 期待マニフェスト（Green 時点の期待値）
 _PENDING_MANIFEST_DEV_PRESENT = {
     "src/c3/migrate.py": 1,
-    ".claude/hooks/tier_gap_check.py": 1,
-    ".claude/skills/dev-workflow/scripts/record_agent_outcome.py": 1,
-    ".dev/smoke/run_smoke.py": 1,
 }
 
 _PENDING_MANIFEST_DEV_ABSENT = {
     "src/c3/migrate.py": 1,
-    ".claude/hooks/tier_gap_check.py": 1,
-    ".claude/skills/dev-workflow/scripts/record_agent_outcome.py": 1,
 }
 
 

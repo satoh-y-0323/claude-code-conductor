@@ -19,7 +19,7 @@ C3 は性質の異なる **2 つの層** からなる。この区別が全体理
 │ 層 A: c3 Python パッケージ（PyPI: claude-code-conductor）       │
 │   ターミナルで動く CLI / インストーラ / 知能基盤              │
 │   実体: src/c3/*.py                                          │
-│   役割: .claude/ を利用先へ配置・更新し、recall/tier 等の     │
+│   役割: .claude/ を利用先へ配置・更新し、recall 等の          │
 │         「Claude Code の外で走る計算」を担う                   │
 └─────────────────────────────────────────────────────────────┘
                           │ c3 init / c3 update で配置
@@ -110,14 +110,11 @@ A ヒアリング → B 設計 → C 計画 → D 実装(TDD) → E レビュー
 |---|---|---|---|
 | `SessionStart` | `compact` | `restore_session.py` | compact 後のセッション復元 |
 | `SessionStart` | （全て） | `session_start.py` | file-history クリア・sandbox 有効化・`c3.db` 初期化 |
-| `UserPromptSubmit` | （全て） | `select_tier.py` | 複雑度判定 → Tier ルーティング推奨（[§4](#4-知能基盤)） |
-| `UserPromptSubmit` | （全て） | `recall_inject.py` | 過去類似情報を意味検索しコンテキスト注入（[§4](#4-知能基盤)） |
 | `PreToolUse` | `Bash` | `pre_tool.py` | 破壊的コマンド（`rm -rf` 等）ブロック・secret スキャン（`onFailure: "block"`: hook 自体の失敗時もブロックに倒す） |
 | `PreToolUse` | `Write` / `Edit` | `worktree_guard.py` | worktree 外への書き込み禁止（hook 入力の agent_type が `wt_developer` / `wt_tester` / `wt_refactorer` / `wt_systematic-debugger` のとき自動で作動。worktree の外（scratchpad を含む）へは書けない。緊急無効化は `C3_WORKTREE_GUARD_DISABLE=1`）（`onFailure: "block"`: hook 自体の失敗時もブロックに倒す） |
 | `PreToolUse` | `Write` / `Edit` | `patterns_guard.py` | patterns.json への直接編集を block（許可フラグ TTL 600 秒・C3_PATTERNS_GUARD_DISABLE=1 で無効化）（`onFailure: "block"`: hook 自体の失敗時もブロックに倒す） |
 | `PreToolUse` | `Write` | `report_path_guard.py` | レポート 9 prefix の書き先を検査し逸脱を block（封じ込め: `.claude/reports/` 直下の二層判定 / 上書き: タイムスタンプ形式の既存ファイル / 形式: strict-4 の非タイムスタンプ命名。`C3_REPORT_GUARD_DISABLE=1` で無効化）（`onFailure: "block"`: hook 自体の失敗時もブロックに倒す） |
 | `PreToolUse` | `Agent` | `check_agent_invocation.py` | エージェント起動の検査（`onFailure: "block"`: hook 自体の失敗時もブロックに倒す） |
-| `PreToolUse` | `Agent` | `tier_autoapply.py` | 推奨 Tier の `model:` 自動注入（既存登録の表への追随・乖離是正） |
 | `PostToolUse` | `Write` / `Edit` | `post_tool.py` | skills 変更通知・品質パターン（TODO 等）スキャン |
 | `PostToolUse` | `Write` / `Edit` | `planner_check.py` | plan-report の YAML/タイムスタンプ/reviewer 規約検査 |
 | `PostToolUse` | `Write` | `report_contract_check.py` | reports 直下の命名契約逸脱を warn（strict-4〔requirements/architecture/plan/design-review〕はタイムスタンプ形式の厳密検査、loose-3〔code-review/security-review/test〕はタイムスタンプ形式または task_id 形式のどちらかを許容する緩検査。stderr + additionalContext） |
@@ -155,12 +152,10 @@ A ヒアリング → B 設計 → C 計画 → D 実装(TDD) → E レビュー
 |---|---|---|
 | `schema_migrations` | マイグレーション適用記録 | `migrate.py` |
 | `review_decisions` | レビュー指摘への過去判断（対応/許容） | `record_review_decision.py`（dev-workflow/scripts） |
-| `agent_outcomes` | tier-routing の学習シグナル（role / gate / tier / 成否）。Thompson Sampling の α/β と escalation 判定は本テーブルからの読み取り時導出 | `record_agent_outcome.py`（dev-workflow/scripts） |
 | `agent_cost_runs` | コスト集計 | `usage_ingester.py` |
 | `usage_ingest_state` | セッションログ取り込みの offset 管理 | `usage_ingester.py` |
 
 - **review-hint ループ**: code-reviewer が `[CR-XX-NNN]` ID を付与 → `review_hint_inject.py` が過去判断を次回レビューに注入し、一貫性を高める。
-- **tier-routing**: `select_tier.py`（`UserPromptSubmit` hook）がプロンプト複雑度を判定し Tier（haiku/sonnet/opus）を推奨。`LEARNING_THRESHOLD`（=30）試行までは uniform、以降は cost-weighted Thompson Sampling。環境変数 `C3_TIER_COST_LAMBDA` / `C3_TIER_EPSILON` / `C3_ESCALATION_THRESHOLD` で調整（解決は `db.py` の `resolve_*` → 内部ヘルパー `_resolve_float_env` が SSOT）。CLI は `c3 tier stats`。
 - **cost tracking**: `usage_ingester.py` が `<session>.jsonl`（mainline）と `<session>/subagents/agent-*.jsonl`（subagent）を読み、`pricing.py` の単価表で USD 集計する。
 
 ### 4-2. `recall`（意味検索）
@@ -175,8 +170,7 @@ recall_chunker.py  →  embedding.py            →  recall_index.py
 ```
 
 - CLI: `c3 recall search "<query>"` / `c3 recall rebuild` / `c3 recall stats`。
-- 自動注入: `recall_inject.py`（`UserPromptSubmit` hook）が score 0.4 以上の上位 3 件を裏で注入（α 案・最終採否は LLM 判断）。index が古い（ソース mtime > index mtime）と検出したら rebuild 確認を促す。
-- `C3_RECALL_HOOK_DISABLE=1` で停止可。初回 rebuild はモデル取得のため `FASTEMBED_CACHE_PATH` でミラー指定可。
+- 初回 rebuild はモデル取得のため `FASTEMBED_CACHE_PATH` でミラー指定可。
 
 ---
 

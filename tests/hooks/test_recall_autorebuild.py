@@ -260,7 +260,7 @@ class TestNotStale:
     def test_index_is_stale_fast_ignores_gitkeep(
         self, hook: types.ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
-        """.gitkeep ファイルは stale 判定の対象外とする（recall_inject と同様の除外）。
+        """.gitkeep ファイルは stale 判定の対象外とする（placeholder マーカーの除外）。
 
         _STALE_SOURCE_GLOBS のパターンを "*" に差し替えて .gitkeep が列挙される
         状況を再現し、.gitkeep 除外ロジックにより stale 判定が誤発火しないことを確認する。
@@ -285,15 +285,15 @@ class TestNotStale:
         os.utime(gitkeep, (now + 60, now + 60))
 
         # glob パターンを "*" に差し替えて .gitkeep が列挙されるようにする
-        # （現実の glob "*.tmp" では .gitkeep はマッチしないが、将来のパターン変更や
-        #   recall_inject との対称性を保つためのロジック検証として "*" を使用）
+        # （現実の glob "*.tmp" では .gitkeep はマッチしないが、将来のパターン変更に
+        #   備えたロジック検証として "*" を使用）
         rel_sessions = _Path(".claude") / "memory" / "sessions"
         monkeypatch.setattr(hook, "_STALE_SOURCE_GLOBS", ((rel_sessions, "*"),))
 
         # .gitkeep は除外対象なので stale にならない（除外ロジックなしなら True になる）
         assert hook.index_is_stale_fast(tmp_path) is False, (
             ".gitkeep files must not trigger stale detection "
-            "(recall_inject parity: path.name == '.gitkeep' must be skipped)"
+            "(path.name == '.gitkeep' must be skipped)"
         )
 
 
