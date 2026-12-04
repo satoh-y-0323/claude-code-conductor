@@ -1,5 +1,6 @@
 """`c3 metrics` 人間向け出力の 1 行表示（改行・C1・双方向制御・ゼロ幅文字を出さない）と、
-`--since` で 0 行のときの文言（期間内にデータが無いことが分かる）。
+`--since` で 0 行のときの文言（期間内にデータが無いことが分かる）と、期間内に行が
+あるときは行が表示され無データ文言が出ないこと。
 """
 
 from __future__ import annotations
@@ -13,10 +14,10 @@ from pathlib import Path
 from c3 import cli_metrics
 from c3 import db as c3_db
 
-_EVIL_AGENT = "dev\r\nFAKE-ROW\x9b31m‮evil​"
-_EVIL_TEXT = "fnd\r\nFAKE-ROW2\x9b31m‮evil​"
+_EVIL_AGENT = "dev\r\nFAKE-ROW\x9b31m\u202eevil\u200b"
+_EVIL_TEXT = "fnd\r\nFAKE-ROW2\x9b31m\u202eevil\u200b"
 _BAD_CHARS_RE = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f​-‏  ‪-‮⁦-⁩﻿\r]"
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff\r]"
 )
 
 
@@ -112,7 +113,7 @@ def test_since_with_zero_prevented_rows_says_period_has_no_data(tmp_path, monkey
 
 
 def test_control_without_since_empty_db_still_collecting(tmp_path, monkeypatch, capsys):
-    """対照（Red 時点で緑）: --since 無しで 0 行なら従来どおり「収集中」。"""
+    """対照: --since 無しで 0 行なら「収集中」と表示する（期間の文言は出さない）。"""
     db = tmp_path / "c3.db"
     _create_db(db)
     out = _run(db, monkeypatch, capsys)
@@ -121,7 +122,7 @@ def test_control_without_since_empty_db_still_collecting(tmp_path, monkeypatch, 
 
 
 def test_control_json_keys_unchanged(tmp_path, monkeypatch, capsys):
-    """対照（Red 時点で緑）: --json のキー構成は変わらない。"""
+    """対照: --json のキー構成（since 指定・0 行でも変わらない）。"""
     db = tmp_path / "c3.db"
     _create_db(db)
     out = _run(db, monkeypatch, capsys, as_json=True, since="2030-01-01")
@@ -129,3 +130,19 @@ def test_control_json_keys_unchanged(tmp_path, monkeypatch, capsys):
     assert set(data) == {"generated_at", "since", "examples", "prevented_detection", "agent_cost"}
     assert set(data["agent_cost"]) == {"data_available", "rows"}
     assert set(data["prevented_detection"]) == {"data_available", "headline", "matrix", "examples"}
+
+
+def test_since_with_rows_in_period_shows_rows_not_no_data_message(tmp_path, monkeypatch, capsys):
+    """--since の期間内に行があるとき、人間向け出力に行が表示され、
+    「記録はありません」の文言は出ない（期間外の 0 行側との区別）。"""
+    db = tmp_path / "c3.db"
+    _create_db(db)
+    _insert_cost(db, "developer", "2026-01-10T00:00:00")
+    _insert_decision(
+        db, reviewer="code-reviewer", checklist_id="CR-1", finding="in-period-finding",
+        decided_at="2026-01-10T00:00:00",
+    )
+    out = _run(db, monkeypatch, capsys, since="2026-01-01")
+    assert "記録はありません" not in out, f"期間内に行があるのに無データ文言が出ている: {out!r}"
+    assert "developer" in _section_body(out, "Agent 別コスト"), f"コストの行が出ていない: {out!r}"
+    assert "code-reviewer" in out, f"判断記録の行が出ていない: {out!r}"

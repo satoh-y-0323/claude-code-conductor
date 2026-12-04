@@ -112,14 +112,12 @@ class TestLoadBreakingChanges:
         assert len(warnings) == 2
 
     def test_control_chars_sanitized(self, template_dir: Path):
-        """A6: 制御文字 (\x00-\x08\x0b\x0c\x0e-\x1f\x7f) は除去、tab は保持。
+        """A6: en / ja は 1 行の欄のため、制御文字 (\x00-\x1f・\x7f) はタブも含めて除去される。
 
         注意: newline はファイルの行区切りとして消費されるため、単一エントリ内に
-        含めることはフォーマット上不可能。sanitize_terminal_text が newline を
-        除去しない仕様はユニット層では確認済み。ここでは除去対象制御文字の確認と
-        tab の保持確認のみを行う。
+        含めることはフォーマット上不可能。ここでは除去対象制御文字とタブの除去を確認する。
         """
-        # \x01 (SOH), \x07 (BEL) は除去対象。\t (tab) は保持。
+        # \x01 (SOH), \x07 (BEL), \t (tab) はいずれも除去対象。
         en_with_ctrl = "en\x01summary\tdetail"
         ja_with_ctrl = "ja\x07summary\x04end"
         content = f"v2.11.0|{en_with_ctrl}|{ja_with_ctrl}\n"
@@ -130,8 +128,9 @@ class TestLoadBreakingChanges:
         assert "\x01" not in entries[0].en
         assert "\x07" not in entries[0].ja
         assert "\x04" not in entries[0].ja
-        # tab は保持
-        assert "\t" in entries[0].en
+        # 1 行の欄から tab も除かれる
+        assert "\t" not in entries[0].en
+        assert entries[0].en == "ensummarydetail"
         assert warnings == []
 
     def test_duplicate_version_first_wins_with_warning(self, template_dir: Path):
@@ -529,3 +528,58 @@ class TestRound2Additions:
         assert "warn2" in captured.err
         # stdout には警告が含まれない
         assert "warn1" not in captured.out
+
+
+# ---------------------------------------------------------------------------
+# F: 版の検証は各部分が ASCII の数字だけ（`[0-9]+`）のときだけ受け付ける
+#    （int() の空白・全角数字の許容に頼らない）
+# ---------------------------------------------------------------------------
+
+# 部分の内側に空白・改行・CR を含むもの、全角数字。
+_STRICT_REJECTED = [
+    "1.\n0.0",
+    "1.0.\r0",
+    "1. 0.0",
+    "1.0. 0",
+    "1.\t0.0",
+    "\uff11.0.0",
+    "1.\uff10.0",
+    "1.0.\uff10",
+    "1..0",
+    "1.0.",
+]
+
+
+class TestStrictVersionParsing:
+
+    @pytest.mark.parametrize("bad", _STRICT_REJECTED)
+    def test_compare_versions_rejects_non_ascii_digit_parts(self, bad: str):
+        with pytest.raises(ValueError):
+            _compare_versions(bad, "1.0.0")
+        with pytest.raises(ValueError):
+            _compare_versions("1.0.0", bad)
+
+    @pytest.mark.parametrize("bad", _STRICT_REJECTED)
+    def test_load_version_checkpoint_returns_none_for_such_versions(
+        self, claude_root: Path, bad: str
+    ):
+        state_dir = claude_root / "state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / "c3_version.txt").write_text(bad, encoding="utf-8", newline="")
+        assert _load_version_checkpoint(claude_root) is None
+
+    def test_control_trailing_newline_and_v_prefix_still_read(self, claude_root: Path):
+        """対照: 前後の空白・末尾の改行は `_load_version_checkpoint` の strip が先に落とすので、
+        正しい版として読める。"""
+        state_dir = claude_root / "state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        checkpoint = state_dir / "c3_version.txt"
+        for text in ("2.88.0\n", "  2.88.0  \r\n", "v2.88.0\n"):
+            checkpoint.write_text(text, encoding="utf-8", newline="")
+            assert _load_version_checkpoint(claude_root) == "2.88.0", repr(text)
+
+    def test_control_compare_versions_ascii_digits_still_accepted(self):
+        """対照: 通常の版・桁数の違い・先頭ゼロは従来どおり比較できる。"""
+        assert _compare_versions("2.88.0", "2.88.0") == 0
+        assert _compare_versions("2.9.0", "2.88.0") == -1
+        assert _compare_versions("v10.0.0", "9.99.99") == 1

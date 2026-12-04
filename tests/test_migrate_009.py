@@ -72,7 +72,7 @@ def test_apply_to_existing_db_with_rows(tmp_path: Path, apply_migrations_through
         conn.close()
 
     applied = apply_pending_migrations(db)  # 既定の実 migrations ディレクトリ
-    assert applied == ["009"]
+    assert "009" in applied  # 009 以降に migration が増えても、009 の適用だけを測る
     _assert_dropped(db)
 
 
