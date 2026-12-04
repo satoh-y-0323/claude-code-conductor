@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from c3._terminal import sanitize_terminal_line as _line
+from c3._terminal import sanitize_terminal_field
 from c3._terminal import supports_color as _supports_color
 from c3.paths import claude_root_for
 from c3.platforms import PLATFORM_CHOICES, expand_platforms
@@ -449,4 +449,4 @@ def _format(status: str, label: str, detail: str, *, color: bool) -> str:
         }[status]
         icon = f"{ansi}{icon}\033[0m"
     # label・detail は外部由来のため先に無害化する。色付けは icon だけで、無害化の後に付く。
-    return f"  {icon} {_line(label)}: {_line(detail)}"
+    return f"  {icon} {sanitize_terminal_field(label)}: {sanitize_terminal_field(detail)}"

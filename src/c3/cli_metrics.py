@@ -26,13 +26,12 @@ read-only で集計して表示する。
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from datetime import datetime, timezone
 from typing import Any
 
 from c3 import db as c3_db
-from c3._terminal import dumps_terminal_json, sanitize_terminal_line
+from c3._terminal import dumps_terminal_json, sanitize_terminal_field
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -173,10 +172,6 @@ def _derive_headline(matrix: list[dict]) -> dict[str, int]:
     }
 
 
-def _line(value: Any) -> str:
-    """DB 由来の値を 1 行の欄向けに無害化した文字列にする（None は "None" のまま）。"""
-    return sanitize_terminal_line(str(value))
-
 
 def _render_human(snapshot: dict[str, Any]) -> None:
     """人間向けの 2 セクション構成で snapshot を stdout に出力する。"""
@@ -211,19 +206,19 @@ def _render_human(snapshot: dict[str, Any]) -> None:
         # 桁揃えする（制御文字が幅を狂わせないよう整形より前に通す）。
         for row in pd["matrix"]:
             print(
-                f"      {_line(row['reviewer']):<20} {_line(row['severity']):<10} "
-                f"{_line(row['decision']):<10} {row['count']:>4}"
+                f"      {sanitize_terminal_field(row['reviewer']):<20} {sanitize_terminal_field(row['severity']):<10} "
+                f"{sanitize_terminal_field(row['decision']):<10} {row['count']:>4}"
             )
         print("    直近の実例:")
         if not pd["examples"]:
             print("      （実例なし）")
         else:
             for ex in pd["examples"]:
-                finding_display = _line(ex["finding_text"])[:60]
+                finding_display = sanitize_terminal_field(ex["finding_text"])[:60]
                 print(
-                    f"      [{_line(ex['severity'])}] {_line(ex['reviewer'])} "
-                    f"{_line(ex['checklist_id'])} "
-                    f"{finding_display} ({_line(ex['decided_at'])})"
+                    f"      [{sanitize_terminal_field(ex['severity'])}] {sanitize_terminal_field(ex['reviewer'])} "
+                    f"{sanitize_terminal_field(ex['checklist_id'])} "
+                    f"{finding_display} ({sanitize_terminal_field(ex['decided_at'])})"
                 )
     print()
 
@@ -237,7 +232,7 @@ def _render_human(snapshot: dict[str, Any]) -> None:
     else:
         for row in ac["rows"]:
             print(
-                f"      {_line(row['agent_type']):<24} 実行 {row['runs']:>4} 回  "
+                f"      {sanitize_terminal_field(row['agent_type']):<24} 実行 {row['runs']:>4} 回  "
                 f"${(row['total_cost_usd'] or 0.0):.4f}  "
                 f"in {row['input_tokens']} / out {row['output_tokens']} / "
                 f"cache_read {row['cache_read_tokens']} / cache_create {row['cache_create_tokens']}"

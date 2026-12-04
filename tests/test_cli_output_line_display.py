@@ -432,7 +432,7 @@ def test_doctor_child_process_stderr_last_line_emits_no_raw_controls(
     def fake_run(*args, **kwargs):
         return subprocess.CompletedProcess(
             args=args, returncode=1, stdout="",
-            # splitlines \u306f U+2028 \u3067\u3082\u5207\u308b\u306e\u3067\u3001\u6700\u7d42\u884c\u306b U+2028 \u3092\u5165\u308c\u306a\u3044\uff08\u6700\u7d42\u884c\u304c\u9014\u4e2d\u3067\u5207\u308c\u308b\uff09\u3002
+            # splitlines は U+2028 でも行を切るので、最終行に U+2028 を入れない（最終行が途中で切れるため）。
             stderr="Traceback\nImportError: x\x1b[31m\x9b31m\u202eevil\u200btail\n",
         )
 

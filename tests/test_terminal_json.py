@@ -106,9 +106,28 @@ def test_indent_structure_keeps_newlines_and_is_valid_json():
     assert json.loads(out) == {"a": [1, 2], "b": {"c": "d"}}
 
 
-def test_kwargs_are_passed_through_to_json_dumps():
-    out = _dumps({"b": 1, "a": 2}, sort_keys=True, separators=(",", ":"))
-    assert out == '{"a":2,"b":1}', out
+def test_only_indent_keyword_is_accepted():
+    """`indent` 以外のキーワード引数は受け付けない（構造を壊す separators 等を渡せない）。"""
+    for kwargs in (
+        {"sort_keys": True},
+        {"separators": (",", ":")},
+        {"ensure_ascii": True},
+    ):
+        with pytest.raises(TypeError):
+            _dumps({"a": 1}, **kwargs)
+
+
+def test_adjacent_surrogates_output_is_safe_for_terminal_and_utf8():
+    """上位と下位のサロゲートが隣り合う値でも、出力に生のサロゲート・制御文字が無い。
+
+    JSON の規則で隣り合う上位と下位は 1 文字に結合されるため値の往復は保証しない
+    （孤立したサロゲートは C3 の入力元からは届かない）。端末と UTF-8 の安全だけを測る。
+    """
+    out = _dumps({"k": chr(0xD83D) + chr(0xDE00), "j": "a" + chr(0xDC00) + chr(0xD800)})
+    out.encode("utf-8")  # strict。生のサロゲートがあれば UnicodeEncodeError
+    assert not any(0xD800 <= ord(c) <= 0xDFFF for c in out), repr(out)
+    assert not any(ord(c) < 0x20 for c in out), repr(out)
+    json.loads(out)
 
 
 def test_control_plain_values_equal_json_dumps_without_ensure_ascii():

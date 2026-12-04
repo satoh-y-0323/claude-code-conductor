@@ -10,7 +10,11 @@
 
 from __future__ import annotations
 
-from c3._terminal import sanitize_terminal_line, sanitize_terminal_text
+from c3._terminal import (
+    sanitize_terminal_field,
+    sanitize_terminal_line,
+    sanitize_terminal_text,
+)
 from tests.test_verify_wheel import (
     _SANITIZE_COMPARE_DOMAIN,
     canonical_bmp_removal_set,
@@ -69,3 +73,12 @@ def test_control_ordinary_characters_unchanged_by_text_sanitizer():
 def test_ordinary_characters_unchanged_by_line_sanitizer():
     """対照: 通常文字は 1 行向けで変わらない。"""
     assert sanitize_terminal_line(_ORDINARY) == _ORDINARY
+
+
+def test_field_sanitizer_accepts_non_strings_like_line_of_str():
+    """1 行の欄向けは、非文字列（int・Path・None）を str() にして 1 行向けと同じ結果にする。"""
+    from pathlib import PurePosixPath  # noqa: PLC0415
+
+    for v in (12, PurePosixPath("a/b\x1b[31mc"), None, "x\ny\x1b"):
+        assert sanitize_terminal_field(v) == sanitize_terminal_line(str(v))
+    assert sanitize_terminal_field(None) == "None"

@@ -13,7 +13,7 @@ from typing import Any
 import yaml
 
 from c3._excludes import should_skip
-from c3._terminal import sanitize_terminal_line
+from c3._terminal import sanitize_terminal_field
 
 # ---------------------------------------------------------------------------
 # Managed-block marker constants (CR L-04: defined before helpers that use them)
@@ -118,7 +118,7 @@ def print_adapter_actions(actions: list[AdapterAction], *, dry_run: bool = False
     suffix = "would change" if dry_run else "updated"
     print(f"{len(actions)} adapter file(s) {suffix}:")
     for action in actions:
-        print(f"  {action.action}: {sanitize_terminal_line(str(action.path))}")
+        print(f"  {action.action}: {sanitize_terminal_field(action.path)}")
 
 
 def _write_opencode_adapter(target_root: Path, *, dry_run: bool) -> list[AdapterAction]:

@@ -112,16 +112,29 @@ def _escape_json_char(m: "re.Match[str]") -> str:
     return "\\u%04x" % ord(m.group(0))
 
 
-def dumps_terminal_json(obj: object, **kwargs: object) -> str:
-    """端末へ出す JSON を、値を保ったまま直列化する。
+def sanitize_terminal_field(value: object) -> str:
+    """1 行の欄に出す値（文字列以外も可）を ``str()`` にして 1 行向けに無害化する。
 
-    ``json.dumps(obj, ensure_ascii=False, **kwargs)`` の結果から、複数行向けの除去集合
-    （``_DISALLOWED_CONTROL_RE``）に当たる文字と孤立サロゲートを JSON の ``\\uXXXX``
-    表記に置き換える。JSON の文字列の中の LF・タブは json 自身がエスケープ済みで、
-    生で残る LF・タブは構造の空白だけなので残す。``json.loads`` で読み戻すと元の値に
-    一致する。
+    ``sanitize_terminal_line(str(value))`` と同じ結果を返す（None は "None" のまま）。
+    各 CLI が値を 1 行の欄へ出すときの唯一の入口。
     """
-    text = json.dumps(obj, ensure_ascii=False, **kwargs)  # type: ignore[arg-type]
+    return sanitize_terminal_line(str(value))
+
+
+def dumps_terminal_json(obj: object, *, indent: int | None = None) -> str:
+    """端末へ出す JSON を直列化する。
+
+    ``json.dumps(obj, ensure_ascii=False, indent=indent)`` の結果から、複数行向けの
+    除去集合（``_DISALLOWED_CONTROL_RE``）に当たる文字と孤立サロゲートを JSON の
+    ``\\uXXXX`` 表記に置き換える。JSON の文字列の中の LF・タブは json 自身がエスケープ済みで、
+    生で残る LF・タブは構造の空白だけなので残す。
+
+    往復の約束: 有効な Unicode の文字列（孤立したサロゲートを含まない）は ``json.loads``
+    で元の値に戻る。孤立したサロゲートは端末と UTF-8 の安全のため ``\\uXXXX`` にするが、
+    上位と下位が隣り合うと JSON の規則で 1 文字に結合されるため、値の往復は保証しない
+    （Python 標準の ``json.dumps`` でも同じ）。
+    """
+    text = json.dumps(obj, ensure_ascii=False, indent=indent)
     text = _DISALLOWED_CONTROL_RE.sub(_escape_json_char, text)
     return _SURROGATE_RE.sub(_escape_json_char, text)
 

@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 from c3._terminal import (
     dumps_terminal_json,
-    sanitize_terminal_line,
+    sanitize_terminal_field,
     sanitize_terminal_text,
     supports_color,
 )
@@ -185,7 +185,7 @@ def _handle_search(args: argparse.Namespace) -> int:
             print("c3 recall: failed to load index", file=sys.stderr)
             return 1
     except RuntimeError as exc:
-        print(f"c3 recall: {sanitize_terminal_line(str(exc))}", file=sys.stderr)
+        print(f"c3 recall: {sanitize_terminal_field(exc)}", file=sys.stderr)
         return 1
 
     warn_if_stale(repo_root, index_path)
@@ -428,8 +428,8 @@ def _handle_stats(args: argparse.Namespace) -> int:
         payload = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         print(
-            f"c3 recall: cannot read {sanitize_terminal_line(str(meta_path))}:"
-            f" {sanitize_terminal_line(str(exc))}",
+            f"c3 recall: cannot read {sanitize_terminal_field(meta_path)}:"
+            f" {sanitize_terminal_field(exc)}",
             file=sys.stderr,
         )
         return 1
@@ -491,7 +491,7 @@ def _build_embedder_or_report_error() -> "Embedder | None":
         from c3.embedding import FastEmbedBackend  # noqa: PLC0415
     except ImportError as exc:  # pragma: no cover - defensive
         print(f"c3 recall: could not import embedding backend:"
-            f" {sanitize_terminal_line(str(exc))}", file=sys.stderr)
+            f" {sanitize_terminal_field(exc)}", file=sys.stderr)
         return None
     try:
         return FastEmbedBackend()
@@ -501,11 +501,11 @@ def _build_embedder_or_report_error() -> "Embedder | None":
             " `pip install fastembed`.",
             file=sys.stderr,
         )
-        print(f"  detail: {sanitize_terminal_line(str(exc))}", file=sys.stderr)
+        print(f"  detail: {sanitize_terminal_field(exc)}", file=sys.stderr)
         return None
     except Exception as exc:  # pragma: no cover - network / model errors
         print(f"c3 recall: failed to load embedding model:"
-            f" {sanitize_terminal_line(str(exc))}",
+            f" {sanitize_terminal_field(exc)}",
             file=sys.stderr,
         )
         return None
@@ -566,13 +566,13 @@ def _print_search_human(query: str, hits: Sequence[dict]) -> None:
     print(f"Top {len(hits)} match(es) for {query!r}:\n")
     for i, hit in enumerate(hits, start=1):
         # hit の値は生のまま。端末へ出すこの描画で無害化する。
-        source_type = sanitize_terminal_line(str(hit["source_type"]))
-        path = sanitize_terminal_line(str(hit["path"]))
+        source_type = sanitize_terminal_field(hit["source_type"])
+        path = sanitize_terminal_field(hit["path"])
         header = f"[{i}] score={hit['score']:.3f}  {source_type}  {path}"
         if color:
             header = f"{_ANSI_BOLD}{header}{_ANSI_RESET}"
         print(header)
-        label = sanitize_terminal_line(str(hit["chunk_label"] or ""))
+        label = sanitize_terminal_field(hit["chunk_label"] or "")
         if label:
             label_line = f"    {label}"
             print(f"{_ANSI_DIM}{label_line}{_ANSI_RESET}" if color else label_line)
@@ -607,10 +607,10 @@ def _print_stats_human(stats: dict) -> None:
         )
         print(f"  {source:13s}: {count:5d} chunks ({pct})")
     size_mb = stats["index_size_bytes"] / (1024 * 1024) if stats["index_size_bytes"] else 0.0
-    index_path = sanitize_terminal_line(str(stats["index_path"]))
-    rebuilt_at = sanitize_terminal_line(str(stats.get("rebuilt_at") or "-"))
-    model = sanitize_terminal_line(str(stats.get("model")))
-    dim = sanitize_terminal_line(str(stats.get("dim")))
+    index_path = sanitize_terminal_field(stats["index_path"])
+    rebuilt_at = sanitize_terminal_field(stats.get("rebuilt_at") or "-")
+    model = sanitize_terminal_field(stats.get("model"))
+    dim = sanitize_terminal_field(stats.get("dim"))
     print(f"Index file: {index_path} ({size_mb:.2f} MB)")
     print(f"Last rebuild: {rebuilt_at}")
     print(f"Embedding model: {model} ({dim}d)")
