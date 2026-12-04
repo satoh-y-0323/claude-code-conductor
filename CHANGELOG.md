@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.88.0] - 2026-12-05
+
+### 破壊的変更
+
+- **tier-routing を撤去した**（Issue #8）。役割ごとに安いモデルを選ぶはずの仕組みが、本来の目的と違う形で動いていたため、いったん全て外した（作り直しは別に行う）
+  - hook `select_tier.py`・`tier_autoapply.py`・`tier_gap_check.py` と、dev-workflow の記録スクリプト `record_agent_outcome.py`・`references/record-protocol.md` を削除した。`settings.json` の登録も外した（`UserPromptSubmit` のキーごと）
+  - CLI `c3 tier` を削除した
+  - c3.db の `agent_outcomes` テーブルを DROP する（マイグレーション 009。一方向で、記録は失われる）
+  - 環境変数 `C3_TIER_EPSILON`・`C3_TIER_COST_LAMBDA`・`C3_ESCALATION_THRESHOLD`・`C3_FAILURE_WINDOW_DAYS`・`C3_TIER_AUTOAPPLY_DISABLE` は読まれなくなった（設定されていても何も起きない）
+  - dev-workflow の記録手順（エージェントの成否の記録と `C3_TASK_ID` マーカー）を撤去した
+- **recall の自動注入を撤去した**（Issue #8）。プロンプトのたびに検索結果を差し込む hook `recall_inject.py` を削除した。検索は手動の `/recall`（`c3 recall search`）で残る。索引は自動では作られないので、初回と更新時は `c3 recall rebuild` を実行する。環境変数 `C3_RECALL_HOOK_DISABLE` は読まれなくなった
+- **`c3 metrics` を 2 セクションにした**: [1] 事前検出実績と、新しい「Agent 別コスト」（`--since` が効く）。旧 [2] 差し戻しの傾向・[3] 手戻りコストとオプション `--months` を削除した。`--json` から `rework`・`rework_cost`・`months` キーを削除し、`agent_cost`（`data_available`・`rows`）を足した
+- **`c3 metrics --json` の値を書き換えなくなった**: v2.87.0 までは値から制御文字を取り除いていたが、DB の値どおりに出す。端末に出る JSON の文字列では、端末の制御に使える文字（C0・DEL・C1・ゼロ幅・双方向制御・BOM・U+2028/U+2029）を `\uXXXX` で表すので、そのまま表示しても端末は操作されない。JSON を読み戻して値を端末へ表示するスクリプトは、表示の前に自分で制御文字を取り除く
+
+### 移行手順
+
+1. `pip install -U claude-code-conductor` の後に `c3 update` を実行する。`c3 update` までの間は、旧 `settings.json` が削除済みの `select_tier.py` を呼んで毎ターン失敗を出しうる（会話は止まらない）。削除の確認では、上の hook・スクリプトが削除候補として出る
+2. チームで共有する `.claude/state/c3.db` は、全員が v2.88.0 に上げてからコミットする（009 は一方向の移行で、旧版の C3 が残る環境では記録が失敗する）
+3. `settings.local.json` に旧 hook（`select_tier.py` 等）を手で登録している場合は外す（残すと毎ターン `c3 run` のエラーが出る）
+4. 利用先の `.claude/.gitignore` に残る tier の行（`state/tier_selection.json` 等）は無害。不要なら手で消してよい
+
+### 変更
+
+- **外から来た文字列を端末へ出すところで、制御文字を取り除くようにした**。データの値は書き換えず、出口で守る
+  - 1 行の欄（ファイル名・ID・要約など）は改行・タブ・CR も除く。複数行の欄（`c3 recall` の snippet・`c3 ask` の質問本文）は改行とタブだけを残す（CR も除く）
+  - 対象: `c3 metrics`・`c3 recall`（search・stats・失敗の行）・`c3 update`（breaking-changes・deletions・版の表示・削除候補の一覧）・`c3 ask` の質問の描画・`c3 list-*`・`c3 doctor`・adapter の一覧
+  - `--json` の出力（`c3 metrics`・`c3 recall search` / `stats`・`c3 plan waves`・`c3 ask`）と MCP の tool 結果の中の JSON は、値を保ったまま端末の制御に使える文字だけを `\uXXXX` で出す。日本語はそのまま出る
+- **`c3 update` の版の検証を厳密にした**: `.claude/state/c3_version.txt` の各部分は ASCII の数字だけを受け付ける（部分の内側の空白・改行・全角数字は記録なしとして扱う）。不正な UTF-8 でも止まらず記録なしとして扱う。`scripts/extract_breaking_changes.py` の版の検証も ASCII の数字に揃えた
+- `.claude/skills/recall/SKILL.md`: `--json` の path は JSON としてデコードした値が実際のパスであることを書いた
+
+### 配布元の開発ツール
+
+- `.dev/smoke/run_smoke.py` の worktree の確かめ方を、`record_agent_outcome.py` に頼らない方式（subagent が自分の cwd をファイルへ書く）に替えた
+
 ## [2.87.0] - 2026-11-19
 
 ### 破壊的変更
