@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from c3._terminal import stdin_is_interactive_console
+from c3._terminal import dumps_terminal_json, stdin_is_interactive_console
 from c3.question import answer_questions, load_questions
 
 
@@ -77,5 +77,5 @@ def handle(args: argparse.Namespace) -> int:
         return 130
 
     indent = 2 if args.pretty else None
-    print(json.dumps(result, ensure_ascii=False, indent=indent))
+    print(dumps_terminal_json(result, indent=indent))
     return 0

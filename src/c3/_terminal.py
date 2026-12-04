@@ -14,6 +14,7 @@ cli_*.py to keep terminal-facing logic in one place:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -99,6 +100,30 @@ def sanitize_terminal_text(s: str) -> str:
     if not s:
         return s
     return _DISALLOWED_CONTROL_RE.sub("", s)
+
+
+# 孤立したサロゲート。json.dumps(ensure_ascii=False) はそのまま出力し、端末へ書くと
+# UnicodeEncodeError になる。JSON の直列化の出口だけで置き換える。
+_SURROGATE_RE = re.compile("[" + chr(0xD800) + "-" + chr(0xDFFF) + "]")
+
+
+def _escape_json_char(m: "re.Match[str]") -> str:
+    # 4 桁の小文字 16 進。JSON の \u エスケープ（BMP 内なので 1 つで足りる）
+    return "\\u%04x" % ord(m.group(0))
+
+
+def dumps_terminal_json(obj: object, **kwargs: object) -> str:
+    """端末へ出す JSON を、値を保ったまま直列化する。
+
+    ``json.dumps(obj, ensure_ascii=False, **kwargs)`` の結果から、複数行向けの除去集合
+    （``_DISALLOWED_CONTROL_RE``）に当たる文字と孤立サロゲートを JSON の ``\\uXXXX``
+    表記に置き換える。JSON の文字列の中の LF・タブは json 自身がエスケープ済みで、
+    生で残る LF・タブは構造の空白だけなので残す。``json.loads`` で読み戻すと元の値に
+    一致する。
+    """
+    text = json.dumps(obj, ensure_ascii=False, **kwargs)  # type: ignore[arg-type]
+    text = _DISALLOWED_CONTROL_RE.sub(_escape_json_char, text)
+    return _SURROGATE_RE.sub(_escape_json_char, text)
 
 
 def stdin_is_interactive_console() -> bool:

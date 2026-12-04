@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from c3 import __version__
+from c3._terminal import dumps_terminal_json
 from c3.paths import claude_root_for
 from c3.question import (
     load_questions,
@@ -101,7 +102,7 @@ class C3MCPServer:
         if name == "c3_ask_user_question":
             return self._tool_ask(msg_id, args)
         if name == "c3_list_skills":
-            return self._text_result(msg_id, json.dumps(self._list_skills(), ensure_ascii=False))
+            return self._text_result(msg_id, dumps_terminal_json(self._list_skills()))
         if name == "c3_read_skill":
             skill = str(args.get("name", ""))
             text = self._read_skill(skill)
@@ -153,7 +154,7 @@ class C3MCPServer:
 
         return self._text_result(
             msg_id,
-            json.dumps({"answers": answers}, ensure_ascii=False),
+            dumps_terminal_json({"answers": answers}),
         )
 
     def _elicit(self, message: str, requested_schema: dict[str, Any]) -> dict[str, Any]:

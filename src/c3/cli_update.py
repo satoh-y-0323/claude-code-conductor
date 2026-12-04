@@ -369,7 +369,8 @@ def _load_version_checkpoint(claude_root: Path) -> str | None:
 
     try:
         text = checkpoint.read_text(encoding="utf-8").strip()
-    except OSError:
+    except (OSError, UnicodeDecodeError):
+        # 不正な UTF-8 も破損として None（docstring の約束）
         return None
 
     if not text:
@@ -844,7 +845,7 @@ def _apply_deletions(
     )
     print(header)
     for rel, _ in candidates:
-        print(f"  - {sanitize_terminal_line(rel)}")
+        print(_bullet_line(rel))
 
     # プロンプト（assume_yes でなければ）
     if not assume_yes:
@@ -867,6 +868,11 @@ def _apply_deletions(
     return result
 
 
+def _bullet_line(text: str) -> str:
+    """外部由来の文字列 1 件を、無害化した箇条の 1 行にする（deletions の一覧の唯一の組み立て）。"""
+    return f"  - {sanitize_terminal_line(text)}"
+
+
 def _format_deletion_details(result: dict[str, Any]) -> list[str]:
     """absent / errors / warnings の詳細行を組み立てる（唯一の出力経路）。
 
@@ -883,15 +889,15 @@ def _format_deletion_details(result: dict[str, Any]) -> list[str]:
     if absent:
         lines.append(f"deletions: {len(absent)} already absent:")
         for rel in absent:
-            lines.append(f"  - {sanitize_terminal_line(rel)}")
+            lines.append(_bullet_line(rel))
     if errors:
         lines.append(_color(f"deletions: {len(errors)} error(s):", "\033[31m"))
         for e in errors:
-            lines.append(f"  - {sanitize_terminal_line(e)}")
+            lines.append(_bullet_line(e))
     if warnings:
         lines.append(_color(f"deletions: {len(warnings)} warning(s):", "\033[33m"))
         for w in warnings:
-            lines.append(f"  - {sanitize_terminal_line(w)}")
+            lines.append(_bullet_line(w))
 
     return lines
 
@@ -965,7 +971,7 @@ def _format_deletion_report(result: dict[str, Any], *, dry_run: bool, assume_yes
                 # rel は deletions.txt 由来の外部文字列。_validate_deletion_path は
                 # パスの安全性しか検査せず、_load_deletions の ANSI 検査も CSI 形式
                 # のみを弾くため、OSC / bare ESC / BS / BEL は生き残り得る（ADR-8 改訂 6）。
-                lines.append(f"  - {sanitize_terminal_line(rel)}")
+                lines.append(_bullet_line(rel))
     else:
         # 候補一覧は _apply_deletions() 内でプロンプト前に表示済み。
         # assume_yes の場合はプロンプトスキップを明示する。

@@ -24,7 +24,12 @@ from typing import TYPE_CHECKING, Any, Sequence
 if TYPE_CHECKING:
     from c3.embedding import Embedder
 
-from c3._terminal import sanitize_terminal_line, sanitize_terminal_text, supports_color
+from c3._terminal import (
+    dumps_terminal_json,
+    sanitize_terminal_line,
+    sanitize_terminal_text,
+    supports_color,
+)
 from c3.paths import claude_root_for
 from c3.recall_index import (
     ChunkRecord,
@@ -180,7 +185,7 @@ def _handle_search(args: argparse.Namespace) -> int:
             print("c3 recall: failed to load index", file=sys.stderr)
             return 1
     except RuntimeError as exc:
-        print(f"c3 recall: {exc}", file=sys.stderr)
+        print(f"c3 recall: {sanitize_terminal_line(str(exc))}", file=sys.stderr)
         return 1
 
     warn_if_stale(repo_root, index_path)
@@ -422,7 +427,11 @@ def _handle_stats(args: argparse.Namespace) -> int:
     try:
         payload = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"c3 recall: cannot read {meta_path}: {exc}", file=sys.stderr)
+        print(
+            f"c3 recall: cannot read {sanitize_terminal_line(str(meta_path))}:"
+            f" {sanitize_terminal_line(str(exc))}",
+            file=sys.stderr,
+        )
         return 1
 
     chunks = payload.get("chunks", {})
@@ -445,7 +454,7 @@ def _handle_stats(args: argparse.Namespace) -> int:
     }
 
     if args.json:
-        print(json.dumps(stats, ensure_ascii=False, indent=2))
+        print(dumps_terminal_json(stats, indent=2))
         return 0
 
     _print_stats_human(stats)
@@ -481,7 +490,8 @@ def _build_embedder_or_report_error() -> "Embedder | None":
     try:
         from c3.embedding import FastEmbedBackend  # noqa: PLC0415
     except ImportError as exc:  # pragma: no cover - defensive
-        print(f"c3 recall: could not import embedding backend: {exc}", file=sys.stderr)
+        print(f"c3 recall: could not import embedding backend:"
+            f" {sanitize_terminal_line(str(exc))}", file=sys.stderr)
         return None
     try:
         return FastEmbedBackend()
@@ -491,10 +501,13 @@ def _build_embedder_or_report_error() -> "Embedder | None":
             " `pip install fastembed`.",
             file=sys.stderr,
         )
-        print(f"  detail: {exc}", file=sys.stderr)
+        print(f"  detail: {sanitize_terminal_line(str(exc))}", file=sys.stderr)
         return None
     except Exception as exc:  # pragma: no cover - network / model errors
-        print(f"c3 recall: failed to load embedding model: {exc}", file=sys.stderr)
+        print(f"c3 recall: failed to load embedding model:"
+            f" {sanitize_terminal_line(str(exc))}",
+            file=sys.stderr,
+        )
         return None
 
 
@@ -532,11 +545,12 @@ def _filter_hits(
                 "chunk_id": chunk_id,
                 "score": round(score, 4),
                 "distance": round(distance, 4),
-                # 1 行の欄は 1 行向けの無害化を通す。JSON と人間向けの両方がこの値を使う。
-                "source_type": sanitize_terminal_line(str(record.source_type)),
-                "path": sanitize_terminal_line(str(record.path)),
-                "chunk_label": sanitize_terminal_line(str(record.chunk_id or "")),
-                "snippet": sanitize_terminal_text(record.snippet),
+                # 値は生のまま保つ（path は recall SKILL が Read に使う）。
+                # 無害化は端末への出口（人間向けの描画・JSON の直列化）で行う。
+                "source_type": str(record.source_type),
+                "path": str(record.path),
+                "chunk_label": str(record.chunk_id or ""),
+                "snippet": record.snippet,
             }
         )
         if len(selected) >= top:
@@ -551,23 +565,23 @@ def _print_search_human(query: str, hits: Sequence[dict]) -> None:
         return
     print(f"Top {len(hits)} match(es) for {query!r}:\n")
     for i, hit in enumerate(hits, start=1):
-        # hit の各欄は _filter_hits で無害化済み（JSON と共通）。
-        source_type = hit["source_type"]
-        path = hit["path"]
+        # hit の値は生のまま。端末へ出すこの描画で無害化する。
+        source_type = sanitize_terminal_line(str(hit["source_type"]))
+        path = sanitize_terminal_line(str(hit["path"]))
         header = f"[{i}] score={hit['score']:.3f}  {source_type}  {path}"
         if color:
             header = f"{_ANSI_BOLD}{header}{_ANSI_RESET}"
         print(header)
-        label = hit["chunk_label"] or ""
+        label = sanitize_terminal_line(str(hit["chunk_label"] or ""))
         if label:
             label_line = f"    {label}"
             print(f"{_ANSI_DIM}{label_line}{_ANSI_RESET}" if color else label_line)
-        snippet = (hit["snippet"] or "").replace("\n", "\n    ")
+        snippet = sanitize_terminal_text(hit["snippet"] or "").replace("\n", "\n    ")
         print(f"    {snippet}\n")
 
 
 def _print_search_json(query: str, hits: Sequence[dict]) -> None:
-    print(json.dumps({"query": query, "hits": list(hits)}, ensure_ascii=False, indent=2))
+    print(dumps_terminal_json({"query": query, "hits": list(hits)}, indent=2))
 
 
 _STATS_TITLE = "Recall Index Statistics"
@@ -596,6 +610,7 @@ def _print_stats_human(stats: dict) -> None:
     index_path = sanitize_terminal_line(str(stats["index_path"]))
     rebuilt_at = sanitize_terminal_line(str(stats.get("rebuilt_at") or "-"))
     model = sanitize_terminal_line(str(stats.get("model")))
+    dim = sanitize_terminal_line(str(stats.get("dim")))
     print(f"Index file: {index_path} ({size_mb:.2f} MB)")
     print(f"Last rebuild: {rebuilt_at}")
-    print(f"Embedding model: {model} ({stats.get('dim')}d)")
+    print(f"Embedding model: {model} ({dim}d)")

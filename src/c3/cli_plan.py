@@ -7,10 +7,10 @@ and ``c3 po waves``. Wraps the pure-Python helpers in :mod:`c3.plan_validator`.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
+from c3._terminal import dumps_terminal_json
 from c3.paths import claude_root_for
 from c3.plan_validator import split_waves, validate_plan_report
 
@@ -81,6 +81,6 @@ def _handle_waves(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return _EXIT_MANIFEST_ERROR
-    json.dump(output, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.write(dumps_terminal_json(output, indent=2))
     sys.stdout.write("\n")
     return 0

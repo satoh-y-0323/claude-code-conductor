@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from c3 import db as c3_db
-from c3._terminal import sanitize_terminal_line
+from c3._terminal import dumps_terminal_json, sanitize_terminal_line
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -105,29 +105,11 @@ def handle_metrics(args: argparse.Namespace) -> int:
         return 1
 
     if getattr(args, "as_json", False):
-        print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+        print(dumps_terminal_json(snapshot, indent=2))
         return 0
 
     _render_human(snapshot)
     return 0
-
-
-def _sanitize_tree(value: Any) -> Any:
-    """DB 由来の文字列を再帰的にサニタイズする（dict/list を辿り str 値のみ変換）。
-
-    JSON 構造（キー名・ネスト・非文字列値の型）は維持し、str 値だけ
-    ``sanitize_terminal_line`` を通す。item2（``--json`` 経路）と item6
-    （人間向け出力の全 DB 由来フィールド）を単一算出源に集約し、「DB から
-    読んだ文字列は snapshot 構築時に必ずサニタイズを通す」不変条件を満たす
-    （SR-INJ-003・モジュール全体掃除）。数値・真偽値・None は素通しする。
-    """
-    if isinstance(value, str):
-        return sanitize_terminal_line(value)
-    if isinstance(value, dict):
-        return {k: _sanitize_tree(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_sanitize_tree(v) for v in value]
-    return value
 
 
 def _collect_snapshot(
@@ -154,14 +136,14 @@ def _collect_snapshot(
         "rows": cost_rows,
     }
 
-    # DB 由来の文字列フィールドを snapshot 構築時に一律サニタイズする。
-    # headline は上でサニタイズ前の raw な matrix から導出済み（件数ロジックは不変）。
+    # snapshot は DB の値を生のまま保つ（--json の値の契約）。無害化は端末への出口
+    # （人間向けの _render_human・JSON の dumps_terminal_json）で行う。
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "since": since,
         "examples": examples,
-        "prevented_detection": _sanitize_tree(prevented_detection),
-        "agent_cost": _sanitize_tree(agent_cost),
+        "prevented_detection": prevented_detection,
+        "agent_cost": agent_cost,
     }
 
 
@@ -189,6 +171,11 @@ def _derive_headline(matrix: list[dict]) -> dict[str, int]:
         "medium": medium,
         "fixed_unknown": fixed_by_severity.get("unknown", 0),
     }
+
+
+def _line(value: Any) -> str:
+    """DB 由来の値を 1 行の欄向けに無害化した文字列にする（None は "None" のまま）。"""
+    return sanitize_terminal_line(str(value))
 
 
 def _render_human(snapshot: dict[str, Any]) -> None:
@@ -220,22 +207,23 @@ def _render_human(snapshot: dict[str, Any]) -> None:
             "（unknown・下限値注記）"
         )
         print("    reviewer x severity x decision マトリクス（severity 未記録は unknown）:")
-        # snapshot の文字列フィールドは _collect_snapshot で一律サニタイズ済みのため、
-        # ここでの再サニタイズは行わない（DB 由来文字列の単一算出源は snapshot 層・item6）。
+        # snapshot は生の値のため、DB 由来の文字列はここで 1 行向けに無害化してから
+        # 桁揃えする（制御文字が幅を狂わせないよう整形より前に通す）。
         for row in pd["matrix"]:
             print(
-                f"      {str(row['reviewer']):<20} {row['severity']:<10} "
-                f"{row['decision']:<10} {row['count']:>4}"
+                f"      {_line(row['reviewer']):<20} {_line(row['severity']):<10} "
+                f"{_line(row['decision']):<10} {row['count']:>4}"
             )
         print("    直近の実例:")
         if not pd["examples"]:
             print("      （実例なし）")
         else:
             for ex in pd["examples"]:
-                finding_display = str(ex["finding_text"])[:60]
+                finding_display = _line(ex["finding_text"])[:60]
                 print(
-                    f"      [{ex['severity']}] {ex['reviewer']} {ex['checklist_id']} "
-                    f"{finding_display} ({ex['decided_at']})"
+                    f"      [{_line(ex['severity'])}] {_line(ex['reviewer'])} "
+                    f"{_line(ex['checklist_id'])} "
+                    f"{finding_display} ({_line(ex['decided_at'])})"
                 )
     print()
 
@@ -249,7 +237,7 @@ def _render_human(snapshot: dict[str, Any]) -> None:
     else:
         for row in ac["rows"]:
             print(
-                f"      {str(row['agent_type']):<24} 実行 {row['runs']:>4} 回  "
+                f"      {_line(row['agent_type']):<24} 実行 {row['runs']:>4} 回  "
                 f"${(row['total_cost_usd'] or 0.0):.4f}  "
                 f"in {row['input_tokens']} / out {row['output_tokens']} / "
                 f"cache_read {row['cache_read_tokens']} / cache_create {row['cache_create_tokens']}"
