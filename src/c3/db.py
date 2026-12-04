@@ -33,7 +33,6 @@ logger = logging.getLogger(__name__)
 # 冪等に各書き込み関数で適用される。
 # 公開定数として export し、migrate.py 等の呼び出し側から参照できるようにする（SSOT）。
 BUSY_TIMEOUT_MS = 5000
-_BUSY_TIMEOUT_MS = BUSY_TIMEOUT_MS  # 内部互換エイリアス（既存コードへの影響なし）
 
 
 def apply_busy_timeout(
@@ -160,7 +159,6 @@ def fetch_review_decisions(
     *,
     db_path: Path | None = None,
     limit: int = 3,
-    months_window: int = 6,
 ) -> list[dict]:
     """指定 checklist_id に対する過去判断を直近順で返す。
 
@@ -168,8 +166,6 @@ def fetch_review_decisions(
         checklist_id: 'CR-Q-001' / 'SR-K-001' 等の ID。
         db_path: c3.db のパス。省略時は :func:`locate_c3_db` で探索。
         limit: 返す最大件数（直近順）。デフォルト 3。
-        months_window: 何ヶ月前までを対象にするか。デフォルト 6 ヶ月。
-            これより古いレコードは表示時に「[要再評価]」フラグの判定に使う。
 
     Returns:
         各行を dict にしたリスト。キー:
@@ -721,7 +717,7 @@ def get_ingest_offset(
         conn = sqlite3.connect(str(db_path))
         try:
             # WAL は書き込みヘルパー呼び出し時または migrate 時に設定済みの前提
-            # （既存 read_recent_outcomes 等の read ヘルパーと同方針 / CR-M-001）
+            # （既存の read ヘルパーと同方針 / CR-M-001）
             _apply_busy_timeout(conn)
             row = conn.execute(
                 "SELECT last_offset FROM usage_ingest_state WHERE file_key = ?",
