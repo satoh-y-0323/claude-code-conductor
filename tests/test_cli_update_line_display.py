@@ -62,7 +62,7 @@ def _make_result(**over) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# breaking-changes.txt の en / ja（読み込み \u2192 表示）
+# breaking-changes.txt の en / ja（読み込みから表示まで）
 # ---------------------------------------------------------------------------
 
 def test_breaking_changes_en_ja_emit_no_raw_controls(tmp_path: Path, capsys):
@@ -179,7 +179,7 @@ def test_candidate_list_before_prompt_emits_no_raw_controls(
 
 
 # ---------------------------------------------------------------------------
-# handle()（外部入力ファイル \u2192 出力）
+# handle()（外部入力ファイルから出力まで）
 # ---------------------------------------------------------------------------
 
 def _setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:

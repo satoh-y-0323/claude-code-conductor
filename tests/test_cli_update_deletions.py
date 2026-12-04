@@ -703,7 +703,7 @@ class TestFormatDeletionReportStateLines:
 #    plan-report-20260801-030043.md（改訂 7）task test-sanitize-regression 準拠。
 # ---------------------------------------------------------------------------
 
-from c3._terminal import _DISALLOWED_CONTROL_RE  # noqa: E402
+from c3._terminal import _LINE_DISALLOWED_RE  # noqa: E402
 
 _I3_CONTROL_PATTERNS = {
     "bs": "\x08",
@@ -733,7 +733,9 @@ _I3_FIELD_DRY_RUN_CASES = [
 
 class TestFormatDeletionReportSanitizeRegression:
     """不変則 I-3: `_format_deletion_report` の出力には、入力に含まれていた
-    C0 制御文字（`sanitize_terminal_text` の除去対象）が一切現れない。
+    C0 制御文字（`sanitize_terminal_line` の除去対象）が一切現れない。
+    出力は複数行を LF で連結したサマリなので、LF で分けた各行に 1 行向けの集合を当てる
+    （区切りの LF そのものは検査の対象外）。
 
     security-review-report-20260801-025354.md [SR-NEW]（Low）への対応。
     to_delete（dry-run 状態行の経路）/ absent / errors / warnings
@@ -763,7 +765,8 @@ class TestFormatDeletionReportSanitizeRegression:
         result = _make_result(**{field: [injected]})
         output = _format_deletion_report(result, dry_run=dry_run, assume_yes=False)
 
-        assert _DISALLOWED_CONTROL_RE.search(output) is None, (
+        offending = [ln for ln in output.split("\n") if _LINE_DISALLOWED_RE.search(ln)]
+        assert not offending, (
             f"サニタイズ対象の制御文字が出力に残存: field={field!r} "
             f"dry_run={dry_run} control={control_name!r} output={output!r}"
         )

@@ -14,10 +14,12 @@ from pathlib import Path
 from c3 import cli_metrics
 from c3 import db as c3_db
 
-_EVIL_AGENT = "dev\r\nFAKE-ROW\x9b31m\u202eevil\u200b"
-_EVIL_TEXT = "fnd\r\nFAKE-ROW2\x9b31m\u202eevil\u200b"
+# タブを含める（1 行向けの無害化はタブも除く。検査の集合もタブを含める）。
+_EVIL_AGENT = "dev\t\r\nFAKE-ROW\x9b31m\u202eevil\u200b"
+_EVIL_TEXT = "fnd\t\r\nFAKE-ROW2\x9b31m\u202eevil\u200b"
+# LF 以外の制御・不可視文字（LF は JSON の構造の改行・人間向けの行区切りとして許す）。
 _BAD_CHARS_RE = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff\r]"
+    "[\x00-\x09\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]"
 )
 
 
@@ -86,10 +88,49 @@ def test_human_output_has_no_raw_controls_and_no_fake_row(tmp_path, monkeypatch,
         finding=_EVIL_TEXT,
     )
     out = _run(db, monkeypatch, capsys)
+    # 測定が空振りでないこと: 細工した値の通常部分は出力に現れる（無害化は文字を除くだけ）。
+    for normal_part in ("dev", "fnd", "evil", "code-reviewer", "CR-1"):
+        assert normal_part in out, f"細工した値の通常部分 {normal_part!r} が出力に無い: {out!r}"
     bad = _BAD_CHARS_RE.findall(out)
     assert not bad, f"生の制御・不可視文字が出ている: {[hex(ord(c)) for c in bad]}"
     fake = [ln for ln in out.splitlines() if ln.lstrip().startswith("FAKE-ROW")]
     assert not fake, f"偽の行が現れている: {fake}"
+
+
+def test_human_output_sanitizes_before_truncating_finding_text(tmp_path, monkeypatch, capsys):
+    """無害化は 60 文字の切り詰めより前に行う: 制御文字が切り詰めの幅を食わない。"""
+    db = tmp_path / "c3.db"
+    _create_db(db)
+    _insert_decision(
+        db, reviewer="code-reviewer", checklist_id="CR-1",
+        finding="A" * 30 + "\x1b[31m\x9b\u202e\u200b" + "B" * 40,
+    )
+    out = _run(db, monkeypatch, capsys)
+    assert "A" * 30 + "[31m" + "B" * 26 in out, f"無害化後の 60 文字が出ていない: {out!r}"
+
+
+def test_json_values_match_db_and_emit_no_raw_controls(tmp_path, monkeypatch, capsys):
+    """--json: snapshot の値は DB の値と一致し（書き換えられない）、端末に出る文字列に
+    生の制御文字が無い。"""
+    db = tmp_path / "c3.db"
+    _create_db(db)
+    _insert_cost(db, _EVIL_AGENT)
+    _insert_decision(
+        db, reviewer="code-reviewer\r\nFAKE-ROW3", checklist_id="CR-1\r\nFAKE-ROW4",
+        finding=_EVIL_TEXT,
+    )
+    out = _run(db, monkeypatch, capsys, as_json=True)
+    bad = _BAD_CHARS_RE.findall(out)
+    assert not bad, f"生の制御・不可視文字が出ている: {[hex(ord(c)) for c in bad]}"
+    data = json.loads(out)
+    (cost_row,) = data["agent_cost"]["rows"]
+    assert cost_row["agent_type"] == _EVIL_AGENT
+    (example,) = data["prevented_detection"]["examples"]
+    assert example["finding_text"] == _EVIL_TEXT
+    assert example["reviewer"] == "code-reviewer\r\nFAKE-ROW3"
+    assert example["checklist_id"] == "CR-1\r\nFAKE-ROW4"
+    (matrix_row,) = data["prevented_detection"]["matrix"]
+    assert matrix_row["reviewer"] == "code-reviewer\r\nFAKE-ROW3"
 
 
 def test_since_with_zero_cost_rows_says_period_has_no_data(tmp_path, monkeypatch, capsys):

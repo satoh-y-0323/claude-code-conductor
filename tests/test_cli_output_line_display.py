@@ -226,3 +226,243 @@ def test_control_extract_semver_accepts_ascii_digits():
         assert module._SEMVER_RE.fullmatch(ok), ok
     assert module._SEMVER_RE.fullmatch("2.88") is None
     assert module._SEMVER_RE.fullmatch("2.88.0-rc1") is None
+
+
+# ===========================================================================
+# 端末へ出す JSON（c3 ask・c3 plan waves・MCP の tool 結果の内側の JSON）:
+# 値は保たれ、端末に出る JSON の文字列に生の制御文字が無い。
+# JSON の文字列を数えるときは、indent の構造の改行（LF）と末尾の改行（LF）を除く
+# （`_BAD_CHARS_RE` は LF を含まない。JSON の文字列の中の LF は json が `\n` にする）。
+# ===========================================================================
+
+import sys  # noqa: E402
+
+from c3 import adapters, cli_doctor  # noqa: E402
+from c3.mcp_server import C3MCPServer  # noqa: E402
+
+_JSON_EVIL = "v\x1b[31m\x9b31m\u202eevil\u200b\u2028\ufeff\x7f\ttab\r\nFAKE-ROW"
+
+
+def _assert_json_text_clean(text: str, what: str) -> None:
+    bad = _BAD_CHARS_RE.findall(text)
+    assert not bad, f"{what}: 生の制御・不可視文字が出ている: {[hex(ord(c)) for c in bad]}"
+
+
+@pytest.mark.parametrize("pretty", [False, True], ids=["compact", "pretty"])
+def test_ask_json_keeps_values_and_emits_no_raw_controls(pretty: bool, capsys):
+    payload = {
+        "questions": [
+            {
+                "question": "Q" + _JSON_EVIL,
+                "header": "H" + _JSON_EVIL,
+                "options": [
+                    {"label": "opt-a" + _JSON_EVIL, "description": "desc" + _JSON_EVIL},
+                    {"label": "opt-b"},
+                ],
+            }
+        ]
+    }
+    argv = ["ask", "--json", json.dumps(payload), "--response", "1"]
+    if pretty:
+        argv.append("--pretty")
+    assert cli.main(argv) == 0
+    out = capsys.readouterr().out
+    _assert_json_text_clean(out, "c3 ask の JSON")
+    (answer,) = json.loads(out)["answers"]
+    assert answer["question"] == "Q" + _JSON_EVIL
+    assert answer["labels"] == ["opt-a" + _JSON_EVIL]
+    assert answer["selected"][0]["description"] == "desc" + _JSON_EVIL
+
+
+def _write_plan_with_evil_prompt(root: Path) -> Path:
+    evil = json.dumps(_JSON_EVIL)  # JSON の文字列は YAML の二重引用文字列として読める
+    frontmatter = (
+        'po_plan_version: "0.1"\n'
+        "tasks:\n"
+        "  - id: t1\n"
+        "    agent: dev\n"
+        f"    prompt: {evil}\n"
+        f"    writes: [{evil}]\n"
+    )
+    path = root / ".claude" / "reports" / "plan-report-evil-waves.md"
+    path.write_text(f"---\n{frontmatter}---\n# p\n", encoding="utf-8")
+    return path
+
+
+def test_plan_waves_json_keeps_values_and_emits_no_raw_controls(tmp_path: Path, capsys):
+    root = _plan_root(tmp_path)
+    assert cli.main(["plan", "waves", str(_write_plan_with_evil_prompt(root))]) == 0
+    out = capsys.readouterr().out
+    _assert_json_text_clean(out, "c3 plan waves の JSON")
+    (task,) = json.loads(out)["waves"][0]["tasks"]
+    assert task["prompt"] == _JSON_EVIL
+    assert task["writes"] == [_JSON_EVIL]
+
+
+def _mcp_server(tmp_path: Path) -> C3MCPServer:
+    (tmp_path / ".claude").mkdir(exist_ok=True)
+    server = C3MCPServer.__new__(C3MCPServer)
+    server._next_id = 1
+    server._client_supports_elicitation = True
+    server.project_root = tmp_path
+    return server
+
+
+def _mcp_call(server: C3MCPServer, name: str, arguments: dict) -> str:
+    response = server._handle(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+         "params": {"name": name, "arguments": arguments}}
+    )
+    assert response is not None and "result" in response, response
+    (item,) = response["result"]["content"]
+    assert not response["result"].get("isError"), item["text"]
+    return item["text"]
+
+
+def test_mcp_list_skills_inner_json_keeps_values_and_emits_no_raw_controls(tmp_path: Path):
+    """c3_list_skills の tool 結果の内側の JSON（ホストが描画しうる）。名前は、どの OS でも
+    ファイル名にできる文字（C1・双方向制御・ゼロ幅・BOM・DEL）で細工する。"""
+    name = "sk\x9b31m\u202eevil\u200b\ufeff\x7f"
+    skill = tmp_path / ".claude" / "skills" / name
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# s\n", encoding="utf-8")
+    text = _mcp_call(_mcp_server(tmp_path), "c3_list_skills", {})
+    _assert_json_text_clean(text, "c3_list_skills の内側の JSON")
+    (entry,) = json.loads(text)
+    assert entry["name"] == name
+    assert name in entry["path"]
+
+
+def test_mcp_ask_answers_inner_json_keeps_values_and_emits_no_raw_controls(tmp_path: Path):
+    """c3_ask_user_question の回答（tool 結果の内側の JSON）。"""
+    server = _mcp_server(tmp_path)
+    label = "opt-a" + _JSON_EVIL
+    server._elicit = lambda message, schema: {"action": "accept", "content": {"choice": label}}
+    payload = {
+        "questions": [
+            {"question": "Q" + _JSON_EVIL, "options": [{"label": label}, {"label": "opt-b"}]}
+        ]
+    }
+    text = _mcp_call(server, "c3_ask_user_question", {"payload": payload})
+    _assert_json_text_clean(text, "c3_ask_user_question の内側の JSON")
+    (answer,) = json.loads(text)["answers"]
+    assert answer["question"] == "Q" + _JSON_EVIL
+    assert answer["labels"] == [label]
+
+
+def test_control_mcp_protocol_envelope_stays_ascii_only():
+    """対照: プロトコルの外枠（`_jsonrpc_line`）は ensure_ascii=True のまま（今のまま変えない）。"""
+    from c3.mcp_server import _jsonrpc_line  # noqa: PLC0415
+
+    line = _jsonrpc_line({"text": "日本語\x1b"})
+    assert line.isascii() and "\\u001b" in line
+
+
+# ===========================================================================
+# c3 doctor の各行（label・detail）と adapter の一覧のパス
+# ===========================================================================
+
+_DOCTOR_EVIL = "d\x1b[31m\x9b31m\u202eevil\u200b\u2028\ttab"
+
+
+def test_doctor_format_sanitizes_label_and_detail_and_adds_color_after():
+    out = cli_doctor._format("WARN", "label\r\nFAKE-ROW" + _DOCTOR_EVIL, "det\nFAKE-ROW2" + _DOCTOR_EVIL,
+                             color=False)
+    assert "label" in out and "det" in out and "evil" in out, f"描画が空振り: {out!r}"
+    _assert_clean(out, "doctor の _format（色なし）")
+    colored = cli_doctor._format("OK", "L" + _DOCTOR_EVIL, "D" + _DOCTOR_EVIL, color=True)
+    prefix = "  \x1b[32m[OK]\x1b[0m "
+    assert colored.startswith(prefix), f"色付けが無害化の後に付いていない: {colored!r}"
+    _assert_clean(colored[len(prefix):], "doctor の _format（色あり。色の後ろ）")
+
+
+def _doctor_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    root = tmp_path / "proj"
+    (root / ".claude").mkdir(parents=True)
+    monkeypatch.chdir(root)
+    return root
+
+
+def _doctor_args(platform: str) -> argparse.Namespace:
+    return argparse.Namespace(quiet=False, platform=platform)
+
+
+def test_doctor_hook_launcher_token_lines_emit_no_raw_controls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """settings.json の hook command の先頭語（label にも detail にも入る）。"""
+    root = _doctor_project(tmp_path, monkeypatch)
+    token = "evil\x1b[31m\x9b31m\u202etok\u200b\ufeff"
+    settings = {"hooks": {"PreToolUse": [{"hooks": [{"command": token + " --x"}]}]}}
+    (root / ".claude" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+    cli_doctor.handle(_doctor_args("claude"))
+    out = capsys.readouterr().out
+    assert "hook launcher (evil" in out, f"hook launcher の行が出ていない: {out!r}"
+    _assert_clean(out, "c3 doctor の hook launcher の行")
+
+
+def test_doctor_mcp_command_with_newline_cannot_make_a_fake_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """.codex/config.toml の MCP command（改行を含められる）が detail に入って偽の行を作れない。"""
+    root = _doctor_project(tmp_path, monkeypatch)
+    (root / ".codex").mkdir()
+    (root / ".codex" / "config.toml").write_text(
+        '[mcp_servers.c3]\ncommand = "x\nFAKE-ROW fake\x1b[31m"\n', encoding="utf-8"
+    )
+    cli_doctor.handle(_doctor_args("codex"))
+    out = capsys.readouterr().out
+    assert "codex MCP startup" in out and "FAKE-ROW" in out, f"MCP の行が出ていない: {out!r}"
+    _assert_clean(out, "c3 doctor の MCP command の行")
+
+
+def test_doctor_child_process_stderr_last_line_emits_no_raw_controls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """子プロセスの stderr の最終行（detail に入る）。"""
+    import subprocess  # noqa: PLC0415
+
+    root = _doctor_project(tmp_path, monkeypatch)
+    (root / ".codex").mkdir()
+    command = sys.executable.replace("\\", "\\\\")
+    (root / ".codex" / "config.toml").write_text(
+        f'[mcp_servers.c3]\ncommand = "{command}"\n', encoding="utf-8"
+    )
+
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args, returncode=1, stdout="",
+            # splitlines \u306f U+2028 \u3067\u3082\u5207\u308b\u306e\u3067\u3001\u6700\u7d42\u884c\u306b U+2028 \u3092\u5165\u308c\u306a\u3044\uff08\u6700\u7d42\u884c\u304c\u9014\u4e2d\u3067\u5207\u308c\u308b\uff09\u3002
+            stderr="Traceback\nImportError: x\x1b[31m\x9b31m\u202eevil\u200btail\n",
+        )
+
+    monkeypatch.setattr(cli_doctor.subprocess, "run", fake_run)
+    cli_doctor.handle(_doctor_args("codex"))
+    out = capsys.readouterr().out
+    assert "ImportError: x" in out, f"stderr の最終行が出ていない: {out!r}"
+    _assert_clean(out, "c3 doctor の子プロセスの stderr の行")
+
+
+def test_control_doctor_normal_lines_unchanged():
+    """対照: 通常の label・detail（日本語を含む）はそのまま出る。"""
+    out = cli_doctor._format("OK", "settings.json", "C:/proj/.claude/settings.json 日本語", color=False)
+    assert out == "  [OK] settings.json: C:/proj/.claude/settings.json 日本語"
+
+
+def test_adapter_actions_paths_emit_no_raw_controls(capsys):
+    """print_adapter_actions: パスに入った制御文字・改行が生で出ない（実ファイルは作らない）。"""
+    actions = [
+        adapters.AdapterAction("create", Path("a/evil\x1b[31m\x9b31m\u202eevil\u200b.md")),
+        adapters.AdapterAction("update", Path("b/x\r\nFAKE-ROW\u2028y\tz.md")),
+    ]
+    adapters.print_adapter_actions(actions)
+    out = capsys.readouterr().out
+    assert "create: " in out and "update: " in out and "evil" in out, f"描画が空振り: {out!r}"
+    _assert_clean(out, "adapter の一覧")
+
+
+def test_control_adapter_actions_normal_paths_unchanged(capsys):
+    """対照: 通常のパス（日本語を含む）はそのまま出る。"""
+    adapters.print_adapter_actions([adapters.AdapterAction("create", Path("AGENTS.md"))], dry_run=True)
+    out = capsys.readouterr().out
+    assert "1 adapter file(s) would change:" in out and "  create: AGENTS.md" in out

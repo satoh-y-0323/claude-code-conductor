@@ -10,7 +10,8 @@
 - DB 不在 → stderr + exit 1 / 不正 `--since` 書式 → DB アクセス前に
   stderr + exit 1 / `--examples` の正の整数検証（0・負値の境界）。
 - `--since` / `--examples` の反映。
-- DB 由来文字列のサニタイズ（人間向け・--json）と DB 例外時の stderr 型名のみ出力。
+- DB 由来文字列の人間向け出力でのサニタイズと、--json では値を保ち端末に生の制御文字を出さないこと
+  （`\\uXXXX` で表す）、DB 例外時の stderr 型名のみ出力。
 
 tier-routing 撤去に伴い、差し戻し・手戻りセクションと `--months` は無くなった
 （Agent 別コストのテストは tests/test_cli_metrics_agent_cost.py）。
@@ -623,21 +624,21 @@ class TestExceptionMessageSanitization:
 
 
 # ---------------------------------------------------------------------------
-# [item2 SR-INJ-003] --json 経路の finding_text サニタイズ（JSON 構造は維持）
-# impl 前は Red だった（当時 --json 経路は sanitize_terminal_text 未適用のため
-# 制御文字がそのまま出力されていた）。
+# [item2 SR-INJ-003] --json 経路: 値は DB の値のまま保ち、端末に出る JSON の
+# 文字列に生の制御文字を出さない（ユーザー裁定 2026-12-05・ADR-4 改訂）。
+# 旧期待（値から制御文字を除く）は、データを書き換えると機械が読む値が DB とずれるため改めた。
 # ---------------------------------------------------------------------------
 
 
 class TestJsonOutputSanitization:
 
-    def test_json_finding_text_control_chars_stripped_structure_preserved(
+    def test_json_finding_text_keeps_db_value_and_has_no_raw_controls(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
-        """[item2] `finding_text` に混入した ANSI エスケープ/制御文字が
-        `--json` 出力から除去され、かつ JSON 構造（キー・ネスト）は維持される
-        ことを固定した。"""
+        """[item2] `finding_text` に混入した ANSI エスケープ/制御文字は、`json.loads` した値が
+        DB の値と一致し（ESC・BEL を含む）、端末に出る JSON の文字列そのものには生の ESC・BEL が
+        無い（`\\u001b` 等で表される）。JSON 構造（キー・ネスト）は維持される。"""
         db = tmp_path / "c3.db"
         _create_c3_db(db)
         malicious = "before\x1b[31mafter\x07tail"
@@ -650,15 +651,15 @@ class TestJsonOutputSanitization:
         rc = _run(_make_args(as_json=True), db, monkeypatch)
 
         assert rc == 0
-        data = _load_json(capsys)
+        import json as _json
+        out = capsys.readouterr().out
+        assert "\x1b" not in out, "端末に出る JSON に生の ESC がある"
+        assert "\x07" not in out, "端末に出る JSON に生の BEL がある"
+        assert "\\u001b" in out and "\\u0007" in out, "ESC・BEL が \\uXXXX で表されていない"
+        data = _json.loads(out)
         examples = data["prevented_detection"]["examples"]
         assert len(examples) == 1
-        finding_text = examples[0]["finding_text"]
-        assert "\x1b" not in finding_text, "ANSI エスケープが --json 出力に残っている"
-        assert "\x07" not in finding_text, "制御文字(BEL)が --json 出力に残っている"
-        assert "before" in finding_text
-        assert "after" in finding_text
-        assert "tail" in finding_text
+        assert examples[0]["finding_text"] == malicious, "値が DB の値と一致しない（書き換えられている）"
         # JSON 構造（キー・ネスト・checklist_id 値）は維持される
         assert examples[0]["checklist_id"] == "CR-INJ-001"
         for key in ("generated_at", "since", "examples", "prevented_detection", "agent_cost"):
@@ -750,16 +751,17 @@ class TestSanitizeTerminalTextUnicodeLineSeparators:
 
 class TestUnicodeLineSeparatorSanitization:
 
-    def test_json_finding_text_u2028_stripped(
+    def test_json_finding_text_u2028_kept_as_value_and_escaped(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture,
     ) -> None:
-        """[SR新規2] `finding_text` に混入した U+2028 (LINE SEPARATOR) が
-        `--json` 出力から除去され、かつ JSON 構造（キー・ネスト）は維持される
-        ことを固定した。"""
+        """[SR新規2] `finding_text` に混入した U+2028 (LINE SEPARATOR) は、`--json` 出力の
+        `json.loads` した値が DB の値と一致し、端末に出る JSON の文字列そのものには生の U+2028 が
+        無い（`\\u2028` で表される）。JSON 構造（キー・ネスト）は維持される。
+        （ユーザー裁定 2026-12-05・ADR-4 改訂: データは書き換えず、出口で無害化する）"""
         db = tmp_path / "c3.db"
         _create_c3_db(db)
-        malicious = "before after"
+        malicious = "before\u2028after"
         _seed_review_decision(
             db, checklist_id="CR-INJ-020", decision="fixed", reviewer="code-reviewer",
             severity="high", decided_at_iso="2026-06-01T00:00:00+00:00",
@@ -769,13 +771,14 @@ class TestUnicodeLineSeparatorSanitization:
         rc = _run(_make_args(as_json=True), db, monkeypatch)
 
         assert rc == 0
-        data = _load_json(capsys)
+        import json as _json
+        out = capsys.readouterr().out
+        assert "\u2028" not in out, "U+2028 が端末に出る JSON に生で残っている"
+        assert "\\u2028" in out, "U+2028 が \\uXXXX で表されていない"
+        data = _json.loads(out)
         examples = data["prevented_detection"]["examples"]
         assert len(examples) == 1
-        finding_text = examples[0]["finding_text"]
-        assert " " not in finding_text, "U+2028 が --json 出力の finding_text に残っている"
-        assert "before" in finding_text
-        assert "after" in finding_text
+        assert examples[0]["finding_text"] == malicious, "値が DB の値と一致しない（書き換えられている）"
         assert examples[0]["checklist_id"] == "CR-INJ-020"
         for key in ("generated_at", "since", "examples", "prevented_detection", "agent_cost"):
             assert key in data

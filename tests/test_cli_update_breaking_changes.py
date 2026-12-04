@@ -249,6 +249,13 @@ class TestVersionCheckpoint:
         checkpoint.write_text("not-a-version\n", encoding="utf-8")
         assert _load_version_checkpoint(claude_root) is None
 
+    def test_invalid_utf8_checkpoint_returns_none_without_raising(self, claude_root: Path):
+        """C5: 不正な UTF-8 のバイト列でも例外を上げず None を返す（docstring の「破損は None」）。"""
+        state_dir = claude_root / "state"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / "c3_version.txt").write_bytes(b"\xff\xfe\x80 2.19.0\n")
+        assert _load_version_checkpoint(claude_root) is None
+
 
 # ---------------------------------------------------------------------------
 # D: handle() CLI 統合テスト (4 件)
