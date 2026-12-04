@@ -6,19 +6,16 @@
 行ありの既存 DB（008 まで適用済み）と新規 DB の両方で適用が成功し、
 schema_migrations に '009' が入る。
 
-Red の理由: 009 が未実装（src/c3/migrations/009_drop_agent_outcomes.sql が無い）ため、
-apply_pending_migrations が '009' を適用しない。
+既存 DB のケースは、008 までを適用した限定ディレクトリ（conftest の
+``apply_migrations_through`` フィクスチャ）で行あり DB を作ってから 009 を当てる。
 """
 from __future__ import annotations
 
-import shutil
 import sqlite3
 from pathlib import Path
 
-import c3.migrate as c3_migrate
 from c3.migrate import apply_pending_migrations
 
-_REAL_DIR = Path(c3_migrate.__file__).parent / "migrations"
 _OLD_INDEXES = ("idx_agent_outcomes_cell", "idx_agent_outcomes_session")
 
 
@@ -56,14 +53,10 @@ def test_apply_to_fresh_db_drops_agent_outcomes(tmp_path: Path) -> None:
     _assert_dropped(db)
 
 
-def test_apply_to_existing_db_with_rows(tmp_path: Path) -> None:
+def test_apply_to_existing_db_with_rows(tmp_path: Path, apply_migrations_through) -> None:
     # 008 まで適用済みで agent_outcomes に行がある既存 DB を作る。
-    upto8 = tmp_path / "upto8"
-    upto8.mkdir()
-    for p in sorted(_REAL_DIR.glob("00[1-8]_*.sql")):
-        shutil.copy(p, upto8 / p.name)
     db = tmp_path / "c3.db"
-    applied8 = apply_pending_migrations(db, upto8)
+    applied8 = apply_migrations_through(db, tmp_path, "008")
     assert applied8[-1] == "008"
 
     conn = sqlite3.connect(str(db))

@@ -52,8 +52,8 @@ allowed-tools: Bash, Read
 
 ### インデックス未構築・古いとき
 
-- 索引は Stop hook（`recall_autorebuild.py`）が裏で作り直す。古くても前回の索引で検索できる。
-- `c3 recall search` が exit 1 で「index not found」を返したら、索引がまだ作られていない。次の Stop hook を待つか、今すぐ必要なら `c3 recall rebuild` を実行する。
+- 索引がある場合だけ、Stop hook（`recall_autorebuild.py`）が鮮度を見て裏で作り直す。古くても前回の索引で検索できる。
+- `c3 recall search` が exit 1 で「index not found」を返したら、索引がまだ作られていない。索引が無いとき Stop hook は何もしない（自動では作られない）ので、`c3 recall rebuild` を実行する。
 - `[recall] WARN: index is older than ...` という stderr 警告が出ても、検索結果は前回の索引のもの。最新が今すぐ必要なら `c3 recall rebuild` を実行する（約 1〜2 分）。
 
 ### 統計を見る

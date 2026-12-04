@@ -34,24 +34,6 @@ from c3.migrate import (
 # ヘルパー
 # ---------------------------------------------------------------------------
 
-def _apply_through(db_path: Path, tmp_path: Path, last: str) -> list[str]:
-    """実 migrations のうち 001〜``last`` だけを適用する（その時点の状態を検証するため）。
-
-    009 が agent_outcomes を DROP するため、004/005 の性質（テーブル・列・INDEX の
-    作成と保持）は 009 を含まない限定ディレクトリで測る。
-    """
-    import shutil  # noqa: PLC0415
-
-    from c3.migrate import _DEFAULT_MIGRATIONS_DIR  # noqa: PLC0415
-
-    mdir = tmp_path / f"migrations_through_{last}"
-    mdir.mkdir(exist_ok=True)
-    for f in sorted(_DEFAULT_MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql")):
-        if f.name[:3] <= last:
-            shutil.copy(f, mdir / f.name)
-    return apply_pending_migrations(db_path, migrations_dir=mdir)
-
-
 def _make_migration(migrations_dir: Path, name: str, content: str) -> Path:
     """migrations_dir に SQL ファイルを書き出す。"""
     migrations_dir.mkdir(parents=True, exist_ok=True)
@@ -792,10 +774,10 @@ class TestMigrate004AgentOutcomes:
         assert "tier_bandit" not in tables, "旧 tier_bandit が消えていません"
         assert "tier_recent_outcomes" not in tables, "旧 tier_recent_outcomes が消えていません"
 
-    def test_apply_004_creates_expected_indexes(self, tmp_path: Path):
+    def test_apply_004_creates_expected_indexes(self, tmp_path: Path, apply_migrations_through):
         """H3: agent_outcomes 用の 2 INDEX（cell / session）が作成される。"""
         db_path = tmp_path / "c3.db"
-        _apply_through(db_path, tmp_path, "004")
+        apply_migrations_through(db_path, tmp_path, "004")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -849,10 +831,10 @@ class TestMigrate004AgentOutcomes:
             f"agent_tier_bandit に不足している列: {expected - columns}"
         )
 
-    def test_agent_outcomes_columns(self, tmp_path: Path):
+    def test_agent_outcomes_columns(self, tmp_path: Path, apply_migrations_through):
         """H5: agent_outcomes の列構成が仕様通り（role/task_complexity/tier/success/gate/note/session_id/ts）。"""
         db_path = tmp_path / "c3.db"
-        _apply_through(db_path, tmp_path, "004")
+        apply_migrations_through(db_path, tmp_path, "004")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -993,10 +975,10 @@ class TestMigrate005DropAgentTierBandit:
         assert "005" in applied, f"005 が applied に含まれない: {applied}"
         assert applied.index("004") < applied.index("005"), "004 が 005 より前に来るはず"
 
-    def test_apply_005_drops_agent_tier_bandit_keeps_agent_outcomes(self, tmp_path: Path):
+    def test_apply_005_drops_agent_tier_bandit_keeps_agent_outcomes(self, tmp_path: Path, apply_migrations_through):
         """I2: 005 適用後、agent_tier_bandit が消滅し agent_outcomes は存置される。"""
         db_path = tmp_path / "c3.db"
-        _apply_through(db_path, tmp_path, "005")
+        apply_migrations_through(db_path, tmp_path, "005")
 
         conn = sqlite3.connect(str(db_path))
         try:
@@ -1036,7 +1018,7 @@ class TestMigrate005DropAgentTierBandit:
             f"schema_migrations に '005' が記録されていません: {migration_versions}"
         )
 
-    def test_upgrade_from_004_drops_agent_tier_bandit_and_data(self, tmp_path: Path):
+    def test_upgrade_from_004_drops_agent_tier_bandit_and_data(self, tmp_path: Path, apply_migrations_through):
         """I4: 004 まで適用済み・agent_tier_bandit にデータありの DB から 005 を適用すると、
         agent_tier_bandit がデータごと消え、agent_outcomes の既存データは保持される。
 
@@ -1076,7 +1058,7 @@ class TestMigrate005DropAgentTierBandit:
             conn.close()
 
         # 005 までの続きを適用する（009 が agent_outcomes を DROP するため 005 で止める）
-        applied = _apply_through(db_path, tmp_path, "005")
+        applied = apply_migrations_through(db_path, tmp_path, "005")
         assert "005" in applied, f"005 が applied に含まれない: {applied}"
 
         conn = sqlite3.connect(str(db_path))

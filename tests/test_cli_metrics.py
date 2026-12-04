@@ -148,7 +148,7 @@ def _seed_review_decision_raw(
 def _never_call_locate_c3_db(monkeypatch: pytest.MonkeyPatch) -> dict:
     """locate_c3_db が呼ばれたら記録する spy を仕込み、呼び出し検出用 dict を返す。
 
-    入力検証（--since 書式・--examples 非負整数）が DB アクセス前に
+    入力検証（--since 書式・--examples 正の整数（1 以上））が DB アクセス前に
     行われることを固定するため、DB 探索そのものが発生しないことを確認する。
     """
     called = {"value": False}

@@ -121,6 +121,7 @@ A ヒアリング → B 設計 → C 計画 → D 実装(TDD) → E レビュー
 | `PostToolUse` | `Write` / `Edit` | `design_review_count_check.py` | reports 直下の design-review-report について、サマリ表の件数と本文の `### [DC-…]（重要度…` 見出しの数の食い違いを warn（exit 0 + additionalContext + stderr。直させる知らせ） |
 | `PreCompact` | （全て） | `pre_compact.py` | compact 前にチェックポイントマーカー注入 |
 | `Stop` | （全て） | `session_stop.py` | セッション終了処理のオーケストレータ |
+| `Stop` | （全て） | `recall_autorebuild.py` | recall 索引が既にあり古いときだけ、裏で `c3 recall rebuild` を起動（索引が無いときは何もしない・worktree ではスキップ・ブロックしない） |
 
 ### hook ワーカー（イベント登録なし・内部呼び出し）
 

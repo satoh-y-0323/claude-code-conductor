@@ -78,8 +78,7 @@ architecture-report-20260804-235224.md ADR-11 に基づく。
 1. **未マーカーの `sqlite3.connect` が 0 件**（新規複製はここで落ちる）
 2. **`pending` マーカーの分布がマニフェストと厳密一致**（`==` で厳密照合）
 3. **`src/c3/db.py` 内の `sqlite3.connect` 件数 == `_DB_PY_CONNECT_SITES`**
-   - Red 時点: 17（未実装）
-   - Green 時点: 18（`connect()` が 1 つ増える）
+   - 現在値: 9（tier と差し戻し集計の関数の撤去で減った。経緯の旧値 17 / 18 は過去の Red / Green 時点）
    - **この assert は Red 群に入る** (DC-AS-001)
    - S-C 完了時の期待値: 1（`connect()` 自身のみ残る）
 """
@@ -507,8 +506,6 @@ class TestNoDbConnectViolations:
     def test_db_py_connect_sites_count(self):
         """src/c3/db.py 内の `sqlite3.connect` 件数が _DB_PY_CONNECT_SITES と一致。
 
-        Red 時点: 17（未実装）
-        Green 時点: 18（`connect()` が 1 つ増える）
         現在値: 9（tier と差し戻し集計の関数の撤去で減った）
         **この assert は Red 群に入る**（DC-AS-001）
         """

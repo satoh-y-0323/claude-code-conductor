@@ -2,12 +2,12 @@
 
 tier-routing 撤去後の ``c3 metrics`` / ``c3.db.read_agent_cost_summary`` の振る舞い。
 
-Red の理由（いずれも未実装）:
-- 出力が旧のまま（[2] 差し戻し・[3] 手戻りコストを出し、Agent 別コストが無い）
-- JSON に agent_cost が無く rework / rework_cost / months が残る
-- --months が受理される
-- read_agent_cost_summary が想定外の DB 例外まで握って空を返す
-- Agent 別コストの読み取り失敗が metrics の exit 1 に届かない
+測る性質:
+- 人間向け出力は [1] 事前検出実績と Agent 別コストの 2 節だけ（差し戻し・手戻りコストは出ない）
+- JSON は agent_cost を持ち、rework / rework_cost / months を持たない
+- --months は受理されない
+- read_agent_cost_summary は no such table のときだけ空を返し、想定外の DB 例外は伝播する
+- Agent 別コストの読み取り失敗は metrics の exit 1 に届く
 """
 from __future__ import annotations
 
@@ -98,7 +98,7 @@ def test_json_has_agent_cost_and_drops_old_keys(tmp_path, monkeypatch, capsys) -
     assert ac["data_available"] is True
     assert len(ac["rows"]) == 1
     row = ac["rows"][0]
-    # キー名は db.read_agent_cost_summary の戻り値（src/c3/db.py:1413-1415）に合わせる
+    # キー名は db.read_agent_cost_summary の戻り値のキー名に合わせる
     assert row["agent_type"] == "developer"
     assert row["runs"] == 1
     assert row["total_cost_usd"] == pytest.approx(1.5)

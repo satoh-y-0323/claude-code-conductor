@@ -13,12 +13,12 @@ NNN_description.sql
 | 要素 | 形式 | 例 |
 |---|---|---|
 | NNN | 3 桁ゼロパディング連番 | `001`, `002`, `010` |
-| description | ASCII 小文字・数字・アンダースコアのみ | `initial`, `add_tier_cost` |
+| description | ASCII 小文字・数字・アンダースコアのみ | `initial`, `review_decisions_severity` |
 | 拡張子 | `.sql` (小文字) | `.sql` |
 
-**正しい例**: `001_initial.sql`, `002_add_tier_cost.sql`, `010_rename_column.sql`
+**正しい例**: `001_initial.sql`, `006_review_decisions_severity.sql`, `010_rename_column.sql`
 
-**誤った例**: `1_init.sql`（桁数不足）, `001_AddTierCost.sql`（大文字含む）,
+**誤った例**: `1_init.sql`（桁数不足）, `001_AddInitial.sql`（大文字含む）,
 `001_initial.txt`（拡張子違反）
 
 命名規約に違反するファイルは `apply_pending_migrations()` に warning を出して
@@ -71,12 +71,12 @@ UTF-8 / BOM なしで保存すること。`_run_migration()` は `path.read_text
    （`__init__.py` が置かれているため Hatchling のデフォルト packages 検出に乗る）
 4. 次回 Claude Code セッション開始時に `session_start.py` 経由で自動適用される
 
-### 例: 002_add_tier_cost.sql
+### 例: 006_review_decisions_severity.sql
 
 ```sql
 BEGIN;
 
-ALTER TABLE tier_bandit ADD COLUMN cost_avg REAL;
+ALTER TABLE review_decisions ADD COLUMN severity TEXT;
 
 COMMIT;
 ```

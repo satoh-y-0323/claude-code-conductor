@@ -55,3 +55,27 @@ def _make_link(target: Path, link: Path) -> None:
             os.symlink(str(target), str(link), target_is_directory=True)
         except OSError as exc:  # pragma: no cover - 環境不備時のみ
             pytest.fail(f"symlink の作成に失敗した（skip せず fail させる契約）: {exc!r}")
+
+
+@pytest.fixture
+def apply_migrations_through():
+    """実 migrations のうち 001〜``last`` だけを適用する関数を返す（その時点の状態を検証するため）。
+
+    ``apply_migrations_through(db_path, tmp_path, last)`` は ``tmp_path`` 配下に限定ディレクトリを
+    作り、``apply_pending_migrations`` の戻り値（適用された version のリスト）を返す。
+    009 が agent_outcomes を DROP するため、004/005 の性質や 008 時点の既存 DB は
+    009 を含まない限定ディレクトリで測る。
+    """
+    import shutil
+
+    from c3.migrate import _DEFAULT_MIGRATIONS_DIR, apply_pending_migrations
+
+    def _apply(db_path: Path, tmp_path: Path, last: str) -> list[str]:
+        mdir = tmp_path / f"migrations_through_{last}"
+        mdir.mkdir(exist_ok=True)
+        for f in sorted(_DEFAULT_MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql")):
+            if f.name[:3] <= last:
+                shutil.copy(f, mdir / f.name)
+        return apply_pending_migrations(db_path, migrations_dir=mdir)
+
+    return _apply

@@ -303,7 +303,7 @@ class TestWorktreeSkipSyncNotCalled:
         assert result == 0
 
 
-class TestSyncTierBanditCostCallRemoved:
+class TestIngestSessionStillCalledAfterSyncRemoval:
     """P 群（db-shims-and-cost・Red 先行）: architecture-report ADR-4/§3-6 対応。
 
     Phase 3 から `sync_tier_bandit_cost()` 呼び出しを完全に削除する

@@ -177,9 +177,9 @@ c3 metrics --examples N             # 事前検出実例の表示件数上限（
 表示内容:
 
 - **[1] 事前検出実績**: `fixed` かつ Medium 以上の判断記録件数（headline）・reviewer × severity × decision マトリクス・直近の実例。severity 未記録（unknown）の fixed 件数も別掲する（headline は severity 記録済みの下限値）。
-- **[2] Agent 別コスト**: `agent_cost_runs` を agent_type 別に集計した runs・合計 USD・トークン 4 種（行数に上限は無い）。`--since` は [1]・[2] の両方に効く。コストデータは session 終了時に `session_stop.py` のセッションログ ingester が自動集計する。
+- **Agent 別コスト**（見出しに `[2]` は付かない）: `agent_cost_runs` を agent_type 別に集計した runs・合計 USD・トークン 4 種（行数に上限は無い）。`--since` は [1] と Agent 別コストの両方に効く。コストデータは session 終了時に `session_stop.py` のセッションログ ingester が自動集計する。
 
-`--json` は `prevented_detection` と `agent_cost`（`data_available` と `rows`）を持つ。`data_available` はセクション別に判定され、判断記録が未蓄積の場合は `[1]` のみ「収集中（forward-only）」表示になる（`[2]` は独立に表示）。
+`--json` は `prevented_detection` と `agent_cost`（`data_available` と `rows`）を持つ。`data_available` はセクション別に判定され、判断記録が未蓄積の場合は `[1]` のみ「収集中（forward-only）」表示になる（Agent 別コストは独立に表示）。
 
 **severity 供給経路の注記**: severity 語彙は `critical`/`high`/`medium`/`low` の 4 段階だが、`critical` を供給し得るのは **security-reviewer のみ**（code-reviewer / design-critic は `high`/`medium`/`low` の 3 段階までしか供給しない）。したがって headline の `critical` 内訳が 0 のままでも異常ではなく、security-reviewer が critical 指摘を記録した場合にのみ非 0 になる。
 
