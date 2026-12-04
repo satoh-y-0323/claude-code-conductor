@@ -509,6 +509,7 @@ class TestNoDbConnectViolations:
 
         Red 時点: 17（未実装）
         Green 時点: 18（`connect()` が 1 つ増える）
+        現在値: 9（tier と差し戻し集計の関数の撤去で減った）
         **この assert は Red 群に入る**（DC-AS-001）
         """
         db_py = REPO_ROOT / "src" / "c3" / "db.py"
@@ -517,14 +518,15 @@ class TestNoDbConnectViolations:
         text = db_py.read_text(encoding="utf-8")
         count = text.count("sqlite3.connect")
 
-        # 内訳（E 周回 2 CR-NEW Low 是正）:
-        #   既存 17 箇所（fix-connect-dedup 以前からある呼び出し。migrate.py 等の
-        #   `# c3-db-connect: pending(...)` マーカー付き呼び出しは対象外＝db.py 内のみ数える）
-        # + connect() 自身の 1 箇所（ADR-9・`src/c3/db.py:111` の `sqlite3.connect(str(db_path))`）
-        # = 18（Green 時点の現在値）。
-        # S-C（pending 移行完了）時点の期待値は 1（connect() 自身のみが残り、
-        # 17 箇所は c3.db.connect() 経由に置き換わる想定）。
-        _DB_PY_CONNECT_SITES = 18
+        # 内訳（tier と差し戻し集計の関数の撤去後の在庫）:
+        #   connect() 自身の 1 箇所（ADR-9・`sqlite3.connect(str(db_path))`）
+        # + 残存する DB ヘルパー 8 箇所（fetch_review_decisions / insert_review_decision /
+        #   read_review_decision_matrix / fetch_prevented_findings / insert_agent_cost_run /
+        #   read_agent_cost_summary / get_ingest_offset / set_ingest_offset）
+        # = 9（現在値）。migrate.py 等の `# c3-db-connect: pending(...)` マーカー付き
+        # 呼び出しは対象外＝db.py 内のみ数える。
+        # S-C（pending 移行完了）時点の期待値は 1（connect() 自身のみが残る想定）。
+        _DB_PY_CONNECT_SITES = 9
         assert count == _DB_PY_CONNECT_SITES, (
             f"src/c3/db.py の sqlite3.connect 件数が不一致。\n"
             f"期待: {_DB_PY_CONNECT_SITES}\n"

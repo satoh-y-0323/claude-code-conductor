@@ -33,7 +33,7 @@ MUST_BE_IGNORED = [
     "state/c3.db-wal",
     "state/c3.db-shm",
     "state/init_session.flag",
-    "state/tier_autoapply.jsonl.lock",
+    "state/scratch.lock",
     "logs/session.log",
     "worktrees/task-1/README.md",
     "tmp/scratch.md",

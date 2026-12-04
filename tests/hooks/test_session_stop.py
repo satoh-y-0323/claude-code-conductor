@@ -307,7 +307,7 @@ class TestSyncTierBanditCostCallRemoved:
     """P 群（db-shims-and-cost・Red 先行）: architecture-report ADR-4/§3-6 対応。
 
     Phase 3 から `sync_tier_bandit_cost()` 呼び出しを完全に削除する
-    （ADR-4: cost 列キャッシュ廃止・`c3 tier stats` は `read_tier_cost_rate_summary` 直読みに変更）。
+    （ADR-4: cost 列キャッシュ廃止。tier 機構自体は後に撤去済み）。
     `ingest_session` は不変のため、worktree でない通常経路でも
     引き続き呼ばれることを併せて確認する。
     """

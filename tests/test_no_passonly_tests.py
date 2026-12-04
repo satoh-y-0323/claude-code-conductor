@@ -47,7 +47,7 @@ docstring 自体は本体に含めない（Docstring の内容の空性は判定
 
 走査根は `tests/` ディレクトリのみ（`.dev/` を含めない）。
 `rglob("test_*.py")` で再帰走査するため、ファイル数が `git` 管理下で安定する。
-下限 assert: `tests/` 配下の `test_*.py` は実測 103 件のため、**走査ファイル数 >= 100** を
+下限 assert: `tests/` 配下の `test_*.py` は実測 98 件のため、**走査ファイル数 >= 90** を
 番兵とする（`assert files` = 1 件以上では glob を書き損じて 1 件だけ拾っても通ってしまうため）。
 
 ## テストに assert なしまで広げない理由
@@ -261,11 +261,11 @@ class TestNoEmptyTestFunctions:
         Green 時点: 違反が 0 件。
         """
         # ガード: glob を書き損じて 1 件だけ拾っても通らないよう下限を明示する
-        # （実測 103 件・【訂正・2026-08-05】DC-AM-001）
+        # （実測 98 件・【訂正・2026-08-05】DC-AM-001）
         files = list(TESTS_DIR.rglob("test_*.py"))
-        assert len(files) >= 100, (
+        assert len(files) >= 90, (
             f"{TESTS_DIR} から test_*.py が {len(files)} 件しか見つかりません"
-            "（実測 103 件を下回っています。glob パスの typo を疑ってください）"
+            "（実測 98 件・下限 90 件を下回っています。glob パスの typo を疑ってください）"
         )
 
         all_violations: list[tuple[Path, str, str]] = []

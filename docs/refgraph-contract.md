@@ -133,7 +133,7 @@ C3 の負債棚卸しにおける **削除判定の補助**。削除判定その
 | 値 | 意味 |
 |---|---|
 | `exact` | パスが一意に解決した |
-| `basename` | **名前で解決した**（パスの厳密一致ではない）。次の 2 形を含む: ①ファイル名のみの参照（例: SKILL.md 内の `record_agent_outcome.py`）②**パス末尾の部分一致**（例: `dev-workflow/SKILL.md` → `.claude/skills/dev-workflow/SKILL.md`）。どちらも候補が一意のときだけこの値になる |
+| `basename` | **名前で解決した**（パスの厳密一致ではない）。次の 2 形を含む: ①ファイル名のみの参照（例: SKILL.md 内の `record_review_decision.py`）②**パス末尾の部分一致**（例: `dev-workflow/SKILL.md` → `.claude/skills/dev-workflow/SKILL.md`）。どちらも候補が一意のときだけこの値になる |
 | `ambiguous` | 候補が複数あった。**候補ごとに 1 本ずつ辺を出す**（どれかを選ばない） |
 | `missing` | 参照先が実在しない（辺は出す・`target_exists: false`） |
 
